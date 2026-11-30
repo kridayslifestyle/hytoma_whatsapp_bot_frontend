@@ -43,7 +43,7 @@ export default function MarketingAutomation() {
     (campaign) => String(campaign.id) === String(source),
   );
 
-  const isPilot = selectedCampaign?.send_mode === "pilot";
+  const isPilot = selectedCampaign?.internal_test === true;
 
   const delayOptions = [
     ...(isPilot
@@ -261,7 +261,10 @@ export default function MarketingAutomation() {
 
             {(data?.sources || []).map((c) => (
               <option key={c.id} value={c.id}>
-                {c.name} ({c.send_mode})
+                {c.name}
+                {c.internal_test
+                  ? " (Internal Test Eligible)"
+                  : ` (${c.send_mode})`}
               </option>
             ))}
           </select>
@@ -289,8 +292,9 @@ export default function MarketingAutomation() {
           </select>
           {isPilot ? (
             <div className="mt-2 flex items-center gap-2">
-              <span className="rounded-full bg-blue-100 px-2.5 py-1 text-xs font-semibold text-blue-700">
-                Pilot Mode
+              <span className="text-xs text-slate-500">
+                Authorized test contacts only. Short follow-ups run in pilot
+                mode.
               </span>
 
               <span className="text-xs text-slate-500">
