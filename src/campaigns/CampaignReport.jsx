@@ -388,6 +388,18 @@ export default function CampaignReport({ campaignId }) {
                       </span>
                     </td>
 
+                    <td className="p-3">
+                      <span
+                        className={
+                          row.reply_count
+                            ? "font-semibold text-emerald-700"
+                            : "text-slate-500"
+                        }
+                      >
+                        {row.reply_count || 0}
+                      </span>
+                    </td>
+
                     <td className="p-3 whitespace-nowrap">
                       {row.attempted_at
                         ? new Date(row.attempted_at).toLocaleString()

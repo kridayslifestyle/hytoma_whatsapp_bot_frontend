@@ -6,6 +6,11 @@ import { TemplatePreview } from "./campaigns/CampaignManager";
 
 import { apiRequest } from "./api";
 
+import AutomationStepContent, {
+  prepareAutomationSteps,
+  supportedTemplate,
+} from "./AutomationStepContent";
+
 const btn =
   "rounded-lg border border-slate-300 " +
   "bg-white px-4 py-2 text-sm font-semibold " +
@@ -24,6 +29,8 @@ const newStep = () => ({
   template_id: "",
   condition: "delivered",
   delay_minutes: 1440,
+  values: {},
+  media_file: null,
 });
 
 const statusColors = {
@@ -90,15 +97,23 @@ export default function MarketingAutomation() {
   // UPDATE INDIVIDUAL STEP
   // =======================================================
 
-  function changeStep(index, key, value) {
+  function changeStep(i, key, value) {
     setSteps((prev) =>
-      prev.map((step, i) =>
-        i === index
+      prev.map((s, n) =>
+        n === i
           ? {
-              ...step,
+              ...s,
+
               [key]: value,
+
+              ...(key === "template_id"
+                ? {
+                    values: {},
+                    media_file: null,
+                  }
+                : {}),
             }
-          : step,
+          : s,
       ),
     );
 
@@ -232,18 +247,8 @@ export default function MarketingAutomation() {
 
     apiRequest("/admin/campaigns/templates")
       .then((result) => {
-        const supported = (result.templates || []).filter(
-          (template) =>
-            !(template.components || []).some(
-              (component) =>
-                (component.type === "HEADER" && component.format !== "TEXT") ||
-                JSON.stringify(component).includes("{{"),
-            ),
-        );
-
-        setTemplates(supported);
+        setTemplates((result.templates || []).filter(supportedTemplate));
       })
-
       .catch((err) => {
         setError(err.message);
       });
@@ -281,22 +286,24 @@ export default function MarketingAutomation() {
     setNotice("");
 
     try {
+      const preparedSteps = await prepareAutomationSteps(steps, templates);
+
       await post("/admin/automations", {
         name: name.trim(),
-
         source_id: Number(source),
-
-        steps,
-
+        steps: preparedSteps,
         confirmed,
       });
-
-      setNotice("Workflow scheduled successfully. " + "No messages sent yet.");
 
       setName("");
       setSource("");
       setSteps([newStep()]);
       setConfirmed(false);
+
+      setNotice(
+        "Automation scheduled successfully. " +
+          "Media saved. No messages sent yet.",
+      );
 
       await refresh();
     } catch (err) {
@@ -421,6 +428,8 @@ export default function MarketingAutomation() {
         onSubmit={activate}
         className="space-y-5 rounded-xl border border-slate-200 bg-white p-6"
       >
+
+        <fieldset disabled={busy} className="space-y-4">
         <h2 className="text-lg font-semibold">Create Automation Workflow</h2>
 
         {/* NAME */}
@@ -628,30 +637,14 @@ export default function MarketingAutomation() {
                   </select>
                 </label>
 
-                {/* MESSAGE BODY PREVIEW */}
-
-                {selectedTemplate && (
-                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-                    <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Message Preview
-                    </p>
-
-                    <div className="ml-auto max-w-md space-y-3 rounded-xl bg-emerald-100 p-4">
-                      {(selectedTemplate.components || [])
-
-                        .filter((c) => c.type === "BODY")
-
-                        .map((c, i) => (
-                          <p
-                            key={i}
-                            className="whitespace-pre-wrap text-sm leading-relaxed text-slate-800"
-                          >
-                            {c.text}
-                          </p>
-                        ))}
-                    </div>
-                  </div>
-                )}
+                <AutomationStepContent
+                  template={templates.find(
+                    (t) => String(t.id) === String(step.template_id),
+                  )}
+                  step={step}
+                  disabled={busy}
+                  onChange={(key, value) => changeStep(i, key, value)}
+                />
               </div>
             </div>
           );
@@ -825,6 +818,7 @@ export default function MarketingAutomation() {
         >
           {busy ? "Processing..." : "Activate Workflow"}
         </button>
+        </fieldset>
       </form>
 
       {/* WORKFLOW HISTORY */}
