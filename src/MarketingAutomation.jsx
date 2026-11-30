@@ -4,11 +4,12 @@ import { apiRequest } from "./api";
 
 const btn =
   "rounded-lg border border-slate-300 " +
-  "px-4 py-2 text-sm font-semibold " +
-  "disabled:opacity-50";
+  "bg-white px-4 py-2 text-sm font-semibold " +
+  "hover:bg-slate-50 disabled:opacity-50";
 
 const input =
-  "w-full rounded-lg border border-slate-300 " + "bg-white px-3 py-2";
+  "mt-2 w-full rounded-lg border border-slate-300 " +
+  "bg-white px-3 py-2";
 
 const post = (path, body) =>
   apiRequest(path, {
@@ -16,7 +17,25 @@ const post = (path, body) =>
     body: JSON.stringify(body),
   });
 
+const newStep = () => ({
+  template_id: "",
+  condition: "delivered",
+  delay_minutes: 1440,
+});
+
+const statusColors = {
+  waiting: "bg-amber-100 text-amber-800",
+  running: "bg-blue-100 text-blue-700",
+  completed: "bg-emerald-100 text-emerald-700",
+  queued: "bg-blue-100 text-blue-700",
+  cancelled: "bg-red-100 text-red-700",
+  empty: "bg-slate-100 text-slate-600",
+  review: "bg-orange-100 text-orange-700",
+  paused: "bg-amber-100 text-amber-800",
+};
+
 export default function MarketingAutomation() {
+
   const [data, setData] = useState(null);
 
   const [templates, setTemplates] = useState([]);
@@ -25,11 +44,9 @@ export default function MarketingAutomation() {
 
   const [source, setSource] = useState("");
 
-  const [template, setTemplate] = useState("");
-
-  const [condition, setCondition] = useState("delivered");
-
-  const [delayMinutes, setDelayMinutes] = useState("1440");
+  const [steps, setSteps] = useState([
+    newStep(),
+  ]);
 
   const [confirmed, setConfirmed] = useState(false);
 
@@ -39,447 +56,1191 @@ export default function MarketingAutomation() {
 
   const [notice, setNotice] = useState("");
 
-  const selectedCampaign = (data?.sources || []).find(
-    (campaign) => String(campaign.id) === String(source),
-  );
-
-  const isPilot = selectedCampaign?.internal_test === true;
-
-  const delayOptions = [
-    ...(isPilot
-      ? [
-          { value: 10, label: "10 Minutes" },
-          { value: 30, label: "30 Minutes" },
-          { value: 60, label: "1 Hour" },
-        ]
-      : []),
-
-    { value: 1440, label: "1 Day" },
-    { value: 2880, label: "2 Days" },
-    { value: 4320, label: "3 Days" },
-    { value: 5760, label: "4 Days" },
-    { value: 7200, label: "5 Days" },
-    { value: 8640, label: "6 Days" },
-    { value: 10080, label: "7 Days" },
-  ];
 
   // =======================================================
-  // LOAD AUTOMATIONS
+  // SOURCE CAMPAIGN MODE
+  // =======================================================
+
+  const selectedCampaign = (
+    data?.sources || []
+  ).find(
+    (c) => String(c.id) === source
+  );
+
+  const internal =
+    selectedCampaign?.internal_test === true;
+
+  const delays = [
+
+    ...(internal
+      ? [10, 30, 60]
+      : []),
+
+    1440,
+    2880,
+    4320,
+    5760,
+    7200,
+    8640,
+    10080,
+  ];
+
+
+  // =======================================================
+  // UPDATE INDIVIDUAL STEP
+  // =======================================================
+
+  function changeStep(index, key, value) {
+
+    setSteps((prev) =>
+
+      prev.map((step, i) =>
+
+        i === index
+
+          ? {
+              ...step,
+              [key]: value,
+            }
+
+          : step
+
+      )
+
+    );
+
+    setConfirmed(false);
+
+  }
+
+
+  // =======================================================
+  // ADD STEP
+  // =======================================================
+
+  function addStep() {
+
+    if (steps.length >= 3) {
+      return;
+    }
+
+    setSteps((prev) => [
+      ...prev,
+      newStep(),
+    ]);
+
+    setConfirmed(false);
+
+  }
+
+
+  // =======================================================
+  // REMOVE STEP
+  // =======================================================
+
+  function removeStep(index) {
+
+    setSteps((prev) =>
+
+      prev.filter(
+        (_, i) => i !== index
+      )
+
+    );
+
+    setConfirmed(false);
+
+  }
+
+
+  // =======================================================
+  // LOAD AUTOMATION DATA
   // =======================================================
 
   async function refresh() {
+
     try {
-      const result = await apiRequest("/admin/automations");
+
+      const result = await apiRequest(
+        "/admin/automations"
+      );
 
       setData(result);
 
-      setError("");
     } catch (err) {
+
       setError(err.message);
+
     }
+
   }
 
+
   // =======================================================
-  // INITIAL DATA
+  // INITIAL LOAD
   // =======================================================
 
   useEffect(() => {
+
     refresh();
 
     apiRequest("/admin/campaigns/templates")
+
       .then((result) => {
-        const supportedTemplates = (result.templates || []).filter(
-          (t) =>
-            !(t.components || []).some(
-              (c) =>
-                (c.type === "HEADER" && c.format !== "TEXT") ||
-                JSON.stringify(c).includes("{{"),
-            ),
+
+        const supported = (
+          result.templates || []
+        ).filter(
+
+          (template) =>
+
+            !(template.components || []).some(
+
+              (component) =>
+
+                (
+                  component.type === "HEADER" &&
+                  component.format !== "TEXT"
+                )
+
+                ||
+
+                JSON.stringify(
+                  component
+                ).includes("{{")
+
+            )
+
         );
 
-        setTemplates(supportedTemplates);
+        setTemplates(supported);
+
       })
 
       .catch((err) => {
+
         setError(err.message);
+
       });
 
-    const timer = setInterval(refresh, 10000);
+    const timer = setInterval(
+      refresh,
+      10000
+    );
 
     return () => clearInterval(timer);
+
   }, []);
+
 
   // =======================================================
   // ACTIVATE WORKFLOW
   // =======================================================
 
   async function activate(event) {
+
     event.preventDefault();
 
-    if (busy || !confirmed || !data?.enabled) {
+    if (
+      busy ||
+      !confirmed ||
+      !data?.enabled ||
+      !name.trim() ||
+      !source ||
+      steps.some(
+        (step) =>
+          !step.template_id ||
+          !delays.includes(step.delay_minutes)
+      )
+    ) {
       return;
     }
 
     setBusy(true);
-
     setError("");
-
     setNotice("");
 
     try {
-      await post("/admin/automations", {
-        name: name.trim(),
 
-        source_id: Number(source),
+      await post(
+        "/admin/automations",
+        {
+          name: name.trim(),
 
-        template_id: template,
+          source_id: Number(source),
 
-        condition,
+          steps,
 
-        delay_minutes: Number(delayMinutes),
+          confirmed,
+        }
+      );
 
-        confirmed,
-      });
+      setNotice(
+        "Workflow scheduled successfully. " +
+        "No messages sent yet."
+      );
 
       setName("");
-
       setSource("");
-
-      setTemplate("");
-
+      setSteps([newStep()]);
       setConfirmed(false);
 
-      setNotice("Automation scheduled. No messages sent yet.");
-
       await refresh();
+
     } catch (err) {
+
       setError(err.message);
+
     } finally {
+
       setBusy(false);
+
     }
+
   }
 
+
   // =======================================================
-  // CANCEL AUTOMATION
+  // CANCEL WAITING STEP
   // =======================================================
 
   async function cancel(id) {
-    if (busy || !window.confirm("Cancel this waiting follow-up?")) {
+
+    if (
+      busy ||
+
+      !window.confirm(
+        "Cancel this follow-up and stop " +
+        "its remaining sequence?"
+      )
+    ) {
       return;
     }
 
     setBusy(true);
+    setError("");
+    setNotice("");
 
     try {
-      await post("/admin/automations/" + id + "/cancel", {});
+
+      await post(
+        "/admin/automations/" +
+          id +
+          "/cancel",
+
+        {}
+      );
+
+      setNotice("Follow-up cancelled.");
 
       await refresh();
+
     } catch (err) {
+
       setError(err.message);
+
     } finally {
+
       setBusy(false);
+
     }
+
   }
 
+
   // =======================================================
-  // DASHBOARD UI
+  // DELAY LABEL
+  // =======================================================
+
+  function delayLabel(minutes) {
+
+    if (minutes < 60) {
+
+      return minutes + " Minutes";
+
+    }
+
+    if (minutes === 60) {
+
+      return "1 Hour";
+
+    }
+
+    const days = minutes / 1440;
+
+    return days + (
+      days === 1
+        ? " Day"
+        : " Days"
+    );
+
+  }
+
+
+  // =======================================================
+  // PAGE
   // =======================================================
 
   return (
+
     <div className="space-y-6">
-      {/* PAGE HEADER */}
+
+      {/* HEADER */}
 
       <header>
-        <h1 className="text-2xl font-bold">Marketing Automation</h1>
+
+        <h1 className="text-2xl font-bold text-slate-900">
+
+          Marketing Automation
+
+        </h1>
 
         <p className="mt-1 text-sm text-slate-500">
-          Schedule follow-ups for delivered campaigns without customer replies.
+
+          Create multi-step automated follow-up
+          workflows for your marketing campaigns.
+
         </p>
+
       </header>
 
-      {/* ERROR MESSAGE */}
+
+      {/* ERROR */}
 
       {error && (
-        <p role="alert" className="rounded-lg bg-red-50 p-3 text-red-700">
+
+        <div
+          role="alert"
+          className="rounded-xl border border-red-200 bg-red-50 p-4 text-red-700"
+        >
+
           {error}
-        </p>
+
+        </div>
+
       )}
 
-      {/* SUCCESS MESSAGE */}
+
+      {/* SUCCESS */}
 
       {notice && (
-        <p className="rounded-lg bg-emerald-50 p-3 text-emerald-700">
+
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-700">
+
           {notice}
-        </p>
+
+        </div>
+
       )}
 
-      {/* AUTOMATION DISABLED MESSAGE */}
+
+      {/* DISABLED */}
 
       {data && !data.enabled && (
-        <p className="rounded-lg bg-amber-50 p-3 text-amber-800">
+
+        <div className="rounded-xl bg-amber-50 p-4 text-amber-800">
+
           Automatic sending is disabled.
-        </p>
+
+        </div>
+
       )}
+
 
       {/* CREATE WORKFLOW */}
 
       <form
         onSubmit={activate}
-        className="space-y-4 rounded-xl border border-slate-200 bg-white p-5"
+        className="space-y-5 rounded-xl border border-slate-200 bg-white p-6"
       >
-        <h2 className="text-lg font-semibold">Create Follow-up Workflow</h2>
 
-        {/* AUTOMATION NAME */}
+        <h2 className="text-lg font-semibold">
+
+          Create Automation Workflow
+
+        </h2>
+
+
+        {/* NAME */}
 
         <label className="block text-sm font-medium">
+
           Automation Name
+
           <input
-            className={input + " mt-2"}
-            placeholder="Interior Designer Follow-up"
+            className={input}
+            placeholder="Interior Designer Follow-up Sequence"
             value={name}
-            onChange={(e) => setName(e.target.value)}
-            required
             maxLength={100}
+            required
+            onChange={(e) => {
+
+              setName(e.target.value);
+
+              setConfirmed(false);
+
+            }}
           />
+
         </label>
 
-        {/* SOURCE CAMPAIGN */}
+
+        {/* SOURCE */}
 
         <label className="block text-sm font-medium">
-          Source Campaign (Completed)
+
+          Source Campaign
+
           <select
-            className={input + " mt-2"}
+            className={input}
             value={source}
-            onChange={(e) => {
-              setSource(e.target.value);
-              setDelayMinutes("1440");
-              setConfirmed(false);
-            }}
             required
+            onChange={(e) => {
+
+              setSource(e.target.value);
+
+              setSteps((prev) =>
+
+                prev.map((step) => ({
+                  ...step,
+                  delay_minutes: 1440,
+                }))
+
+              );
+
+              setConfirmed(false);
+
+            }}
           >
-            <option value="">Select Campaign</option>
+
+            <option value="">
+              Select Completed Campaign
+            </option>
 
             {(data?.sources || []).map((c) => (
-              <option key={c.id} value={c.id}>
+
+              <option
+                key={c.id}
+                value={c.id}
+              >
+
                 {c.name}
+
                 {c.internal_test
                   ? " (Internal Test Eligible)"
                   : ` (${c.send_mode})`}
+
               </option>
+
             ))}
+
           </select>
+
         </label>
 
-        {/* DELAY */}
 
-        <label className="block text-sm font-medium">
-          Wait After Activation
-          <select
-            className={input + " mt-2"}
-            value={delayMinutes}
-            onChange={(e) => {
-              setDelayMinutes(e.target.value);
-              setConfirmed(false);
-            }}
-            disabled={!source || busy}
-            required
-          >
-            {delayOptions.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          {isPilot ? (
-            <div className="mt-2 flex items-center gap-2">
-              <span className="text-xs text-slate-500">
-                Authorized test contacts only. Short follow-ups run in pilot
-                mode.
-              </span>
+        {/* MODE INFORMATION */}
 
-              <span className="text-xs text-slate-500">
-                Short delays are available for internal testing.
-              </span>
-            </div>
-          ) : source ? (
-            <div className="mt-2 flex items-center gap-2">
-              <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-xs font-semibold text-emerald-700">
-                Production Mode
-              </span>
+        {source && (
 
-              <span className="text-xs text-slate-500">
-                Minimum waiting period is 24 hours.
-              </span>
-            </div>
-          ) : null}
-        </label>
+          <div className="flex flex-wrap items-center gap-2">
 
-        {/* CONDITION */}
+            <span
+              className={
+                "rounded-full px-3 py-1 " +
+                "text-xs font-semibold " +
 
-        <label className="block text-sm font-medium">
-          Follow-up Condition
-          <select
-            className={input + " mt-2"}
-            value={condition}
-            onChange={(e) => setCondition(e.target.value)}
-          >
-            <option value="delivered">Delivered or read, no reply</option>
+                (
+                  internal
 
-            <option value="read">Read, no reply</option>
-          </select>
-        </label>
+                    ? "bg-blue-100 text-blue-700"
 
-        {/* APPROVED TEMPLATE */}
+                    : "bg-emerald-100 text-emerald-700"
+                )
+              }
+            >
 
-        <label className="block text-sm font-medium">
-          Approved Follow-up Template
-          <select
-            className={input + " mt-2"}
-            value={template}
-            onChange={(e) => {
-              setTemplate(e.target.value);
+              {internal
 
-              setConfirmed(false);
-            }}
-            required
-          >
-            <option value="">Select Template</option>
+                ? "Internal Test Eligible"
 
-            {templates.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name} ({t.language})
-              </option>
-            ))}
-          </select>
-          <span className="mt-1 block text-xs text-slate-500">
-            Templates without media or variables are supported in this version.
-          </span>
-        </label>
+                : selectedCampaign?.send_mode === "pilot"
 
-        {/* WORKFLOW INFORMATION */}
+                  ? "Pilot Mode"
 
-        <div className="rounded-lg bg-slate-50 p-4 text-sm text-slate-600">
-          At the scheduled time, eligible recipients are selected again.
-          Customers who replied, received later outreach, opted out or
-          experienced failed delivery are excluded. Existing campaign limits
-          apply.
+                  : "Production Mode"}
+
+            </span>
+
+            <span className="text-xs text-slate-500">
+
+              {internal
+
+                ? "Short delays use pilot sending mode."
+
+                : "Minimum follow-up delay: 24 hours."}
+
+            </span>
+
+          </div>
+
+        )}
+
+
+        {/* TRIGGER NODE */}
+
+        <div className="rounded-xl border border-teal-200 bg-teal-50 p-4 text-center">
+
+          <p className="text-xs font-semibold uppercase tracking-wide text-teal-600">
+
+            Trigger
+
+          </p>
+
+          <h3 className="mt-1 font-semibold text-teal-900">
+
+            Source Campaign Completed
+
+          </h3>
+
+          <p className="mt-1 text-sm text-teal-700">
+
+            {selectedCampaign?.name ||
+              "Select a completed campaign"}
+
+          </p>
+
         </div>
+
+
+        {/* FOLLOW-UP STEPS */}
+
+        {steps.map((step, index) => {
+
+          const selectedTemplate = templates.find(
+
+            (t) => String(t.id) === step.template_id
+
+          );
+
+          return (
+
+            <div
+              key={index}
+              className="space-y-3"
+            >
+
+              <div className="flex justify-center text-xl text-slate-400">
+
+                ↓
+
+              </div>
+
+              <div className="space-y-4 rounded-xl border border-slate-200 p-5">
+
+
+                {/* STEP HEADER */}
+
+                <div className="flex items-center justify-between">
+
+                  <h3 className="font-semibold text-slate-900">
+
+                    Follow-up {index + 1}
+
+                  </h3>
+
+                  <div className="flex items-center gap-2">
+
+                    <span className="rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold text-blue-700">
+
+                      Step {index + 1}
+
+                    </span>
+
+                    {index > 0 && (
+
+                      <button
+                        type="button"
+                        className={
+                          btn + " text-red-700"
+                        }
+                        disabled={busy}
+                        onClick={() =>
+                          removeStep(index)
+                        }
+                      >
+
+                        Remove
+
+                      </button>
+
+                    )}
+
+                  </div>
+
+                </div>
+
+
+                {/* DELAY */}
+
+                <label className="block text-sm font-medium">
+
+                  {index === 0
+
+                    ? "Wait After Activation"
+
+                    : "Wait After Previous Campaign Completes"}
+
+                  <select
+                    className={input}
+                    value={step.delay_minutes}
+                    onChange={(e) =>
+
+                      changeStep(
+                        index,
+                        "delay_minutes",
+                        Number(e.target.value)
+                      )
+
+                    }
+                  >
+
+                    {delays.map((delay) => (
+
+                      <option
+                        key={delay}
+                        value={delay}
+                      >
+
+                        {delayLabel(delay)}
+
+                      </option>
+
+                    ))}
+
+                  </select>
+
+                </label>
+
+
+                {/* CONDITION */}
+
+                <label className="block text-sm font-medium">
+
+                  Follow-up Condition
+
+                  <select
+                    className={input}
+                    value={step.condition}
+                    onChange={(e) =>
+
+                      changeStep(
+                        index,
+                        "condition",
+                        e.target.value
+                      )
+
+                    }
+                  >
+
+                    <option value="delivered">
+
+                      Delivered or read, no reply
+
+                    </option>
+
+                    <option value="read">
+
+                      Read, no reply
+
+                    </option>
+
+                  </select>
+
+                </label>
+
+
+                {/* TEMPLATE */}
+
+                <label className="block text-sm font-medium">
+
+                  Approved Follow-up Template
+
+                  <select
+                    className={input}
+                    value={step.template_id}
+                    required
+                    onChange={(e) =>
+
+                      changeStep(
+                        index,
+                        "template_id",
+                        e.target.value
+                      )
+
+                    }
+                  >
+
+                    <option value="">
+
+                      Select Template
+
+                    </option>
+
+                    {templates.map((template) => (
+
+                      <option
+                        key={template.id}
+                        value={template.id}
+                      >
+
+                        {template.name}
+
+                        {" ("}
+
+                        {template.language}
+
+                        {")"}
+
+                      </option>
+
+                    ))}
+
+                  </select>
+
+                </label>
+
+
+                {/* MESSAGE BODY PREVIEW */}
+
+                {selectedTemplate && (
+
+                  <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+
+                    <p className="mb-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
+
+                      Message Preview
+
+                    </p>
+
+                    <div className="ml-auto max-w-md space-y-3 rounded-xl bg-emerald-100 p-4">
+
+                      {(selectedTemplate.components || [])
+
+                        .filter(
+                          (c) => c.type === "BODY"
+                        )
+
+                        .map((c, i) => (
+
+                          <p
+                            key={i}
+                            className="whitespace-pre-wrap text-sm leading-relaxed text-slate-800"
+                          >
+
+                            {c.text}
+
+                          </p>
+
+                        ))}
+
+                    </div>
+
+                  </div>
+
+                )}
+
+              </div>
+
+            </div>
+
+          );
+
+        })}
+
+
+        {/* ADD STEP */}
+
+        <button
+          type="button"
+          className={
+            btn +
+            " w-full border-dashed text-emerald-700"
+          }
+          disabled={
+            busy ||
+            steps.length >= 3
+          }
+          onClick={addStep}
+        >
+
+          + Add Follow-up
+
+        </button>
+
+        {steps.length >= 3 && (
+
+          <p className="text-center text-xs text-slate-500">
+
+            Maximum 3 follow-up steps reached.
+
+          </p>
+
+        )}
+
+
+        {/* END NODE */}
+
+        <div className="flex justify-center text-xl text-slate-400">
+
+          ↓
+
+        </div>
+
+        <div className="rounded-xl bg-emerald-50 p-4 text-center">
+
+          <p className="font-semibold text-emerald-700">
+
+            End Automation
+
+          </p>
+
+          <p className="mt-1 text-xs text-slate-600">
+
+            No further automated follow-ups after
+            the final step.
+
+          </p>
+
+        </div>
+
+
+        {/* WORKFLOW SUMMARY */}
+
+        <div className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
+
+          <p className="font-semibold">
+
+            Workflow Summary
+
+          </p>
+
+          <p className="mt-2">
+
+            Total Follow-up Steps: {steps.length}
+
+          </p>
+
+          <p className="mt-2">
+
+            Each step rechecks customer replies,
+            delivery status and marketing eligibility.
+
+            Contacts who reply or opt out will not
+            receive subsequent follow-ups.
+
+          </p>
+
+          <p className="mt-2 text-xs">
+
+            This version supports approved templates
+            without media or dynamic variables.
+
+          </p>
+
+        </div>
+
 
         {/* CONFIRMATION */}
 
         <label className="flex items-start gap-3 text-sm">
+
           <input
             type="checkbox"
             checked={confirmed}
-            onChange={(e) => setConfirmed(e.target.checked)}
             className="mt-1 h-4 w-4 accent-emerald-600"
+            onChange={(e) =>
+              setConfirmed(e.target.checked)
+            }
           />
 
           <span>
-            I authorize the selected automatic follow-up for eligible contacts.
+
+            I authorize all configured automatic
+            follow-ups for eligible contacts.
+
           </span>
+
         </label>
 
-        {/* CREATE BUTTON */}
+
+        {/* ACTIVATE */}
 
         <button
           type="submit"
-          className={btn + " bg-emerald-700 text-white hover:bg-emerald-800"}
-          disabled={busy || !confirmed || !data?.enabled}
+          className={
+            "rounded-lg bg-emerald-700 px-5 py-3 " +
+            "text-sm font-semibold text-white " +
+            "hover:bg-emerald-800 disabled:opacity-50"
+          }
+          disabled={
+
+            busy ||
+
+            !confirmed ||
+
+            !data?.enabled ||
+
+            !name.trim() ||
+
+            !source ||
+
+            steps.some(
+
+              (step) =>
+
+                !step.template_id ||
+
+                !delays.includes(
+                  step.delay_minutes
+                )
+
+            )
+
+          }
         >
-          {busy ? "Processing..." : "Activate Workflow"}
+
+          {busy
+
+            ? "Processing..."
+
+            : "Activate Workflow"}
+
         </button>
+
       </form>
 
-      {/* EXISTING AUTOMATIONS */}
 
-      <section className="space-y-3 rounded-xl border border-slate-200 bg-white p-5">
+      {/* WORKFLOW HISTORY */}
+
+      <section className="space-y-4 rounded-xl border border-slate-200 bg-white p-6">
+
         <div className="flex items-center justify-between">
-          <h2 className="text-lg font-semibold">Automation Workflows</h2>
 
-          <button className={btn} onClick={refresh}>
+          <h2 className="text-lg font-semibold">
+
+            Automation Workflows
+
+          </h2>
+
+          <button
+            type="button"
+            className={btn}
+            onClick={refresh}
+          >
+
             Refresh
+
           </button>
+
         </div>
 
         {!data ? (
-          <p className="text-slate-500">Loading...</p>
-        ) : !data.rules.length ? (
-          <p className="py-6 text-center text-slate-500">
-            No workflows created yet.
+
+          <p className="text-slate-500">
+
+            Loading...
+
           </p>
+
+        ) : !data.rules.length ? (
+
+          <p className="py-8 text-center text-slate-500">
+
+            No workflows created yet.
+
+          </p>
+
         ) : (
+
           <div className="overflow-x-auto">
+
             <table className="w-full text-left text-sm">
+
               <thead className="bg-slate-50">
+
                 <tr>
-                  {["Workflow", "Due Date (IST)", "Status", "Action"].map(
-                    (heading) => (
-                      <th key={heading} className="p-3">
-                        {heading}
-                      </th>
-                    ),
-                  )}
+
+                  {[
+                    "Workflow",
+                    "Step",
+                    "Due Date (IST)",
+                    "Status",
+                    "Action",
+                  ].map((heading) => (
+
+                    <th
+                      key={heading}
+                      className="p-3"
+                    >
+
+                      {heading}
+
+                    </th>
+
+                  ))}
+
                 </tr>
+
               </thead>
 
               <tbody>
-                {data.rules.map((r) => (
-                  <tr key={r.id} className="border-t border-slate-100">
-                    {/* WORKFLOW NAME */}
 
-                    <td className="p-3">
-                      <div className="font-semibold">{r.name}</div>
+                {data.rules.map((r) => {
 
-                      <div className="mt-1 text-xs text-slate-500">
-                        {r.source_name}
+                  const status =
+                    r.child_status || r.state;
 
-                        {" → "}
+                  return (
 
-                        {r.template_name}
-                      </div>
-                    </td>
+                    <tr
+                      key={r.id}
+                      className="border-t border-slate-100"
+                    >
 
-                    {/* DUE DATE */}
+                      {/* WORKFLOW */}
 
-                    <td className="p-3">
-                      {new Date(r.due_at).toLocaleString("en-IN", {
-                        timeZone: "Asia/Kolkata",
-                      })}
-                    </td>
+                      <td className="p-3">
 
-                    {/* STATUS */}
+                        <p className="font-semibold">
 
-                    <td className="p-3">
-                      <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold capitalize">
-                        {r.child_status || r.state}
-                      </span>
-                    </td>
+                          {r.name}
 
-                    {/* ACTIONS */}
+                        </p>
 
-                    <td className="p-3">
-                      {r.state === "waiting" ? (
-                        <button
-                          className={btn + " text-red-700"}
-                          disabled={busy}
-                          onClick={() => cancel(r.id)}
+                        <p className="mt-1 text-xs text-slate-500">
+
+                          {r.source_name}
+
+                          {" → "}
+
+                          {r.template_name}
+
+                        </p>
+
+                      </td>
+
+
+                      {/* STEP */}
+
+                      <td className="p-3">
+
+                        <span className="rounded-full bg-blue-50 px-3 py-1 text-xs font-medium text-blue-700">
+
+                          {r.step_no || 1}
+
+                          {" / "}
+
+                          {r.total_steps || 1}
+
+                        </span>
+
+                      </td>
+
+
+                      {/* DATE */}
+
+                      <td className="p-3 whitespace-nowrap">
+
+                        {new Date(
+                          r.due_at
+                        ).toLocaleString(
+                          "en-IN",
+                          {
+                            timeZone:
+                              "Asia/Kolkata",
+                          }
+                        )}
+
+                      </td>
+
+
+                      {/* STATUS */}
+
+                      <td className="p-3">
+
+                        <span
+                          className={
+                            "rounded-full px-3 py-1 " +
+                            "text-xs font-semibold capitalize " +
+
+                            (
+                              statusColors[status] ||
+
+                              "bg-slate-100 text-slate-600"
+                            )
+                          }
                         >
-                          Cancel
-                        </button>
-                      ) : r.child_id ? (
-                        "Campaign #" + r.child_id
-                      ) : (
-                        "—"
-                      )}
-                    </td>
-                  </tr>
-                ))}
+
+                          {status}
+
+                        </span>
+
+                      </td>
+
+
+                      {/* ACTION */}
+
+                      <td className="p-3">
+
+                        {r.state === "waiting" ? (
+
+                          <button
+                            type="button"
+                            className={
+                              btn + " text-red-700"
+                            }
+                            disabled={busy}
+                            onClick={() =>
+                              cancel(r.id)
+                            }
+                          >
+
+                            Cancel
+
+                          </button>
+
+                        ) : r.child_id ? (
+
+                          "Campaign #" +
+                          r.child_id
+
+                        ) : (
+
+                          "—"
+
+                        )}
+
+                      </td>
+
+                    </tr>
+
+                  );
+
+                })}
+
               </tbody>
+
             </table>
+
           </div>
+
         )}
+
       </section>
+
     </div>
+
   );
+
 }
