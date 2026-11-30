@@ -313,16 +313,13 @@ export default function ContactsManager() {
 
   async function applyBulkTag() {
     const value = bulkTag.trim();
+    const ids = [...new Set(selectedIds)];
 
-    if (selectionDisabled || !value || !selectedIds.length) {
+    if (selectionDisabled || !value || !ids.length) {
       return;
     }
 
-    if (
-      !window.confirm(
-        `Apply "${value}" to ${selectedIds.length} selected contacts?`,
-      )
-    ) {
+    if (!window.confirm(`Add "${value}" to ${ids.length} selected contacts?`)) {
       return;
     }
 
@@ -333,26 +330,27 @@ export default function ContactsManager() {
     try {
       const result = await apiRequest("/admin/contacts/bulk-tag", {
         method: "POST",
-
         body: JSON.stringify({
-          contact_ids: selectedIds((contact) => contact.id),
-
+          contact_ids: ids,
           tag: value,
         }),
       });
 
       setNotice(
-        `Tag applied successfully: ${result.updated} updated, ` +
-          `${result.already_tagged} already tagged, ` +
-          `${result.tag_limit} at tag limit, ` +
-          `${result.missing} missing.`,
+        `Tag applied successfully: ` +
+          `${result.updated ?? 0} updated, ` +
+          `${result.already_tagged ?? 0} already tagged, ` +
+          `${result.tag_limit ?? 0} at tag limit, ` +
+          `${result.missing ?? 0} missing.`,
       );
 
       setBulkTag("");
       setSelectedIds([]);
       setRevision((v) => v + 1);
     } catch (err) {
-      setError(err.message);
+      console.error("Add Tag failed:", err);
+
+      setError(err.message || "Unable to apply tag.");
     } finally {
       setBusy(false);
     }
@@ -896,13 +894,14 @@ export default function ContactsManager() {
               />
 
               <button
+                type="button"
                 className={primaryClass}
                 disabled={
                   selectionDisabled || !selectedIds.length || !bulkTag.trim()
                 }
                 onClick={applyBulkTag}
               >
-                Add Tag
+                {busy ? "Processing..." : "Add Tag"}
               </button>
 
               <button
