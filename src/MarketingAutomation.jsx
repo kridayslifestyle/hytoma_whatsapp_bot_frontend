@@ -1,4 +1,8 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
+
+import CampaignDetails from "./campaigns/CampaignDetails";
+
+import { TemplatePreview } from "./campaigns/CampaignManager";
 
 import { apiRequest } from "./api";
 
@@ -51,6 +55,10 @@ export default function MarketingAutomation() {
   const [error, setError] = useState("");
 
   const [notice, setNotice] = useState("");
+
+  const [campaignDetails, setCampaignDetails] = useState(null);
+
+  const [openingCampaign, setOpeningCampaign] = useState(false);
 
   const [audience, setAudience] = useState(null);
 
@@ -150,6 +158,56 @@ export default function MarketingAutomation() {
       active = false;
     };
   }, [source, steps[0].condition, shortDelay]);
+
+  async function openCampaign(campaignId) {
+    if (!campaignId) return;
+
+    setOpeningCampaign(true);
+    setError("");
+    setCampaignDetails(null);
+
+    try {
+      const result = await apiRequest("/admin/campaigns/" + campaignId);
+
+      setCampaignDetails(result);
+
+      window.scrollTo({
+        top: 0,
+        behavior: "smooth",
+      });
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setOpeningCampaign(false);
+    }
+  }
+
+  const onCampaignStatusChange = useCallback((id, status) => {
+    setCampaignDetails((prev) => {
+      if (!prev || prev.campaign.id !== id || prev.campaign.status === status) {
+        return prev;
+      }
+
+      return {
+        ...prev,
+        campaign: {
+          ...prev.campaign,
+          status,
+        },
+      };
+    });
+
+    setData((prev) =>
+      prev
+        ? {
+            ...prev,
+            rules: prev.rules.map((rule) =>
+              rule.child_id === id ? { ...rule, child_status: status } : rule,
+            ),
+          }
+        : prev,
+    );
+  }, []);
 
   // =======================================================
   // LOAD AUTOMATION DATA
@@ -345,6 +403,16 @@ export default function MarketingAutomation() {
         <div className="rounded-xl bg-amber-50 p-4 text-amber-800">
           Automatic sending is disabled.
         </div>
+      )}
+
+      {campaignDetails && (
+        <CampaignDetails
+          key={campaignDetails.campaign.id}
+          details={campaignDetails}
+          onClose={() => setCampaignDetails(null)}
+          Preview={TemplatePreview}
+          onStatusChange={onCampaignStatusChange}
+        />
       )}
 
       {/* CREATE WORKFLOW */}
@@ -863,9 +931,25 @@ export default function MarketingAutomation() {
                             Cancel
                           </button>
                         ) : r.child_id ? (
-                          "Campaign #" + r.child_id
+                          <button
+                            type="button"
+                            disabled={openingCampaign}
+                            onClick={() => openCampaign(r.child_id)}
+                            className="
+        inline-flex items-center justify-center
+        rounded-lg border border-emerald-200
+        bg-emerald-50 px-4 py-2
+        text-sm font-semibold text-emerald-700
+        transition-colors hover:bg-emerald-100
+        disabled:opacity-50
+      "
+                          >
+                            {openingCampaign
+                              ? "Opening..."
+                              : `Campaign #${r.child_id}`}
+                          </button>
                         ) : (
-                          "—"
+                          <span className="text-slate-400">—</span>
                         )}
                       </td>
                     </tr>

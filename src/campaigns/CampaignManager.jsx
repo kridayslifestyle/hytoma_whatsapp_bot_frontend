@@ -51,7 +51,7 @@ const post = (path, body) =>
 // WhatsApp Template Preview
 // --------------------------------------------------
 
-function TemplatePreview({ template, mediaUrl, mediaFilename }) {
+export function TemplatePreview({ template, mediaUrl, mediaFilename }) {
   const components = template?.components || [];
 
   const header = components.find((item) => item.type === "HEADER");
