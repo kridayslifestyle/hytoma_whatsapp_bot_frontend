@@ -17,6 +17,7 @@ import {
   Bot,
   ChevronRight,
   Copy,
+  Workflow,
   ContactRound,
   Megaphone,
 } from "lucide-react";
@@ -28,6 +29,7 @@ import ContactsManager from "./contacts/ContactsManager";
 import CampaignManager from "./campaigns/CampaignManager";
 import MarketingInbox from "./marketing_inbox/MarketingInbox";
 import OverviewDashboard from "./OverviewDashboard";
+import MarketingAutomation from "./MarketingAutomation";
 
 const sampleLeads = [
   {
@@ -109,6 +111,12 @@ const navigation = [
     id: "marketing-inbox",
     label: "Marketing Inbox",
     icon: MessageCircle,
+  },
+
+  {
+    id: "automations",
+    label: "Marketing Automation",
+    icon: Workflow,
   },
 ];
 
@@ -920,6 +928,7 @@ function Dashboard({ admin, onLogout }) {
           {page === "contacts" && <ContactsManager />}
           {page === "campaigns" && <CampaignManager />}
           {page === "marketing-inbox" && <MarketingInbox />}
+          {page === "automations" && <MarketingAutomation />}
         </main>
       </div>
     </div>
