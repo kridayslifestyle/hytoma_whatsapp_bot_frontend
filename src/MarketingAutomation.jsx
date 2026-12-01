@@ -317,13 +317,18 @@ export default function MarketingAutomation() {
   // CANCEL WAITING STEP
   // =======================================================
 
-  async function cancel(id) {
-    if (
-      busy ||
-      !window.confirm(
-        "Cancel this follow-up and stop " + "its remaining sequence?",
-      )
-    ) {
+  async function controlWorkflow(id, action) {
+    const prompts = {
+      pause: "Pause this workflow and all remaining follow-ups?",
+
+      resume:
+        "Resume this workflow? Pending recipients " + "will be checked again.",
+
+      cancel:
+        "Permanently cancel this workflow and " + "all remaining follow-ups?",
+    };
+
+    if (busy || !window.confirm(prompts[action])) {
       return;
     }
 
@@ -332,17 +337,25 @@ export default function MarketingAutomation() {
     setNotice("");
 
     try {
-      await post(
-        "/admin/automations/" + id + "/cancel",
+      await post("/admin/automations/" + id + "/control", {
+        action,
+        confirmed: true,
+      });
 
-        {},
-      );
+      const message =
+        action === "resume"
+          ? "Workflow resumed successfully."
+          : action === "pause"
+            ? "Workflow paused successfully."
+            : "All remaining follow-ups cancelled.";
 
-      setNotice("Follow-up cancelled.");
+      setNotice(message);
 
       await refresh();
     } catch (err) {
       setError(err.message);
+
+      await refresh();
     } finally {
       setBusy(false);
     }
@@ -428,396 +441,401 @@ export default function MarketingAutomation() {
         onSubmit={activate}
         className="space-y-5 rounded-xl border border-slate-200 bg-white p-6"
       >
-
         <fieldset disabled={busy} className="space-y-4">
-        <h2 className="text-lg font-semibold">Create Automation Workflow</h2>
+          <h2 className="text-lg font-semibold">Create Automation Workflow</h2>
 
-        {/* NAME */}
+          {/* NAME */}
 
-        <label className="block text-sm font-medium">
-          Automation Name
-          <input
-            className={input}
-            placeholder="Interior Designer Follow-up Sequence"
-            value={name}
-            maxLength={100}
-            required
-            onChange={(e) => {
-              setName(e.target.value);
+          <label className="block text-sm font-medium">
+            Automation Name
+            <input
+              className={input}
+              placeholder="Interior Designer Follow-up Sequence"
+              value={name}
+              maxLength={100}
+              required
+              onChange={(e) => {
+                setName(e.target.value);
 
-              setConfirmed(false);
-            }}
-          />
-        </label>
+                setConfirmed(false);
+              }}
+            />
+          </label>
 
-        {/* SOURCE */}
+          {/* SOURCE */}
 
-        <label className="block text-sm font-medium">
-          Source Campaign
-          <select
-            className={input}
-            value={source}
-            required
-            onChange={(e) => {
-              setSource(e.target.value);
+          <label className="block text-sm font-medium">
+            Source Campaign
+            <select
+              className={input}
+              value={source}
+              required
+              onChange={(e) => {
+                setSource(e.target.value);
 
-              setSteps((prev) =>
-                prev.map((step) => ({
-                  ...step,
-                  delay_minutes: 1440,
-                })),
-              );
+                setSteps((prev) =>
+                  prev.map((step) => ({
+                    ...step,
+                    delay_minutes: 1440,
+                  })),
+                );
 
-              setConfirmed(false);
-            }}
-          >
-            <option value="">Select Completed Campaign</option>
-
-            {(data?.sources || []).map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-
-                {c.internal_test
-                  ? " (Internal Test Eligible)"
-                  : ` (${c.send_mode})`}
-              </option>
-            ))}
-          </select>
-        </label>
-
-        {/* MODE INFORMATION */}
-
-        {source && (
-          <div className="flex flex-wrap items-center gap-2">
-            <span
-              className={
-                "rounded-full px-3 py-1 " +
-                "text-xs font-semibold " +
-                (internal
-                  ? "bg-blue-100 text-blue-700"
-                  : "bg-emerald-100 text-emerald-700")
-              }
+                setConfirmed(false);
+              }}
             >
-              {internal
-                ? "Internal Test Eligible"
-                : selectedCampaign?.send_mode === "pilot"
-                  ? "Pilot Mode"
-                  : "Production Mode"}
-            </span>
+              <option value="">Select Completed Campaign</option>
 
-            <span className="text-xs text-slate-500">
-              {internal
-                ? "Short delays use pilot sending mode."
-                : "Minimum follow-up delay: 24 hours."}
-            </span>
-          </div>
-        )}
+              {(data?.sources || []).map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
 
-        {/* TRIGGER NODE */}
+                  {c.internal_test
+                    ? " (Internal Test Eligible)"
+                    : ` (${c.send_mode})`}
+                </option>
+              ))}
+            </select>
+          </label>
 
-        <div className="rounded-xl border border-teal-200 bg-teal-50 p-4 text-center">
-          <p className="text-xs font-semibold uppercase tracking-wide text-teal-600">
-            Trigger
-          </p>
+          {/* MODE INFORMATION */}
 
-          <h3 className="mt-1 font-semibold text-teal-900">
-            Source Campaign Completed
-          </h3>
-
-          <p className="mt-1 text-sm text-teal-700">
-            {selectedCampaign?.name || "Select a completed campaign"}
-          </p>
-        </div>
-
-        {/* FOLLOW-UP STEPS */}
-
-        {steps.map((step, index) => {
-          const selectedTemplate = templates.find(
-            (t) => String(t.id) === step.template_id,
-          );
-
-          return (
-            <div key={index} className="space-y-3">
-              <div className="flex justify-center text-xl text-slate-400">
-                ↓
-              </div>
-
-              <div className="space-y-4 rounded-xl border border-slate-200 p-5">
-                {/* STEP HEADER */}
-
-                <div className="flex items-center justify-between">
-                  <h3 className="font-semibold text-slate-900">
-                    Follow-up {index + 1}
-                  </h3>
-
-                  <div className="flex items-center gap-2">
-                    <span className="rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold text-blue-700">
-                      Step {index + 1}
-                    </span>
-
-                    {index > 0 && (
-                      <button
-                        type="button"
-                        className={btn + " text-red-700"}
-                        disabled={busy}
-                        onClick={() => removeStep(index)}
-                      >
-                        Remove
-                      </button>
-                    )}
-                  </div>
-                </div>
-
-                {/* DELAY */}
-
-                <label className="block text-sm font-medium">
-                  {index === 0
-                    ? "Wait After Activation"
-                    : "Wait After Previous Campaign Completes"}
-
-                  <select
-                    className={input}
-                    value={step.delay_minutes}
-                    onChange={(e) =>
-                      changeStep(index, "delay_minutes", Number(e.target.value))
-                    }
-                  >
-                    {delays.map((delay) => (
-                      <option key={delay} value={delay}>
-                        {delayLabel(delay)}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                {/* CONDITION */}
-
-                <label className="block text-sm font-medium">
-                  Follow-up Condition
-                  <select
-                    className={input}
-                    value={step.condition}
-                    onChange={(e) =>
-                      changeStep(index, "condition", e.target.value)
-                    }
-                  >
-                    <option value="delivered">
-                      Delivered or read, no reply
-                    </option>
-
-                    <option value="read">Read, no reply</option>
-                  </select>
-                </label>
-
-                {/* TEMPLATE */}
-
-                <label className="block text-sm font-medium">
-                  Approved Follow-up Template
-                  <select
-                    className={input}
-                    value={step.template_id}
-                    required
-                    onChange={(e) =>
-                      changeStep(index, "template_id", e.target.value)
-                    }
-                  >
-                    <option value="">Select Template</option>
-
-                    {templates.map((template) => (
-                      <option key={template.id} value={template.id}>
-                        {template.name}
-
-                        {" ("}
-
-                        {template.language}
-
-                        {")"}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-
-                <AutomationStepContent
-                  template={templates.find(
-                    (t) => String(t.id) === String(step.template_id),
-                  )}
-                  step={step}
-                  disabled={busy}
-                  onChange={(key, value) => changeStep(i, key, value)}
-                />
-              </div>
-            </div>
-          );
-        })}
-
-        {/* ADD STEP */}
-
-        <button
-          type="button"
-          className={btn + " w-full border-dashed text-emerald-700"}
-          disabled={busy || steps.length >= 3}
-          onClick={addStep}
-        >
-          + Add Follow-up
-        </button>
-
-        {steps.length >= 3 && (
-          <p className="text-center text-xs text-slate-500">
-            Maximum 3 follow-up steps reached.
-          </p>
-        )}
-
-        {/* END NODE */}
-
-        <div className="flex justify-center text-xl text-slate-400">↓</div>
-
-        <div className="rounded-xl bg-emerald-50 p-4 text-center">
-          <p className="font-semibold text-emerald-700">End Automation</p>
-
-          <p className="mt-1 text-xs text-slate-600">
-            No further automated follow-ups after the final step.
-          </p>
-        </div>
-
-        {/* WORKFLOW SUMMARY */}
-
-        <div className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
-          <p className="font-semibold">Workflow Summary</p>
-
-          <p className="mt-2">Total Follow-up Steps: {steps.length}</p>
-
-          <p className="mt-2">
-            Each step rechecks customer replies, delivery status and marketing
-            eligibility. Contacts who reply or opt out will not receive
-            subsequent follow-ups.
-          </p>
-
-          <p className="mt-2 text-xs">
-            This version supports approved templates without media or dynamic
-            variables.
-          </p>
-        </div>
-
-        {/* CONFIRMATION */}
-
-        <label className="flex items-start gap-3 text-sm">
           {source && (
-            <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
-              <div>
-                <h3 className="font-semibold text-slate-900">
-                  Follow-up Audience Preview
-                </h3>
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={
+                  "rounded-full px-3 py-1 " +
+                  "text-xs font-semibold " +
+                  (internal
+                    ? "bg-blue-100 text-blue-700"
+                    : "bg-emerald-100 text-emerald-700")
+                }
+              >
+                {internal
+                  ? "Internal Test Eligible"
+                  : selectedCampaign?.send_mode === "pilot"
+                    ? "Pilot Mode"
+                    : "Production Mode"}
+              </span>
 
-                <p className="mt-1 text-sm text-slate-500">
-                  Current estimated recipients for the first follow-up.
-                </p>
-              </div>
-
-              {!audience ? (
-                <p className="text-sm text-slate-500">Checking audience...</p>
-              ) : (
-                <>
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                    <div className="rounded-xl bg-slate-50 p-4">
-                      <p className="text-sm text-slate-500">
-                        Original Recipients
-                      </p>
-                      <p className="mt-2 text-2xl font-bold">
-                        {audience.total}
-                      </p>
-                    </div>
-
-                    <div className="rounded-xl bg-emerald-50 p-4">
-                      <p className="text-sm text-emerald-700">
-                        Eligible Contacts
-                      </p>
-                      <p className="mt-2 text-2xl font-bold text-emerald-700">
-                        {audience.eligible}
-                      </p>
-                    </div>
-
-                    <div className="rounded-xl bg-red-50 p-4">
-                      <p className="text-sm text-red-700">Excluded Contacts</p>
-                      <p className="mt-2 text-2xl font-bold text-red-700">
-                        {audience.total - audience.eligible}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="space-y-3 text-sm">
-                    {[
-                      ["Failed delivery", audience.failed],
-                      ["Not delivered", audience.not_delivered],
-                      ["Not read", audience.not_read],
-                      ["Other exclusions", audience.other_excluded],
-                    ].map(([label, count]) => (
-                      <div
-                        key={label}
-                        className="flex justify-between border-b border-slate-100 pb-2"
-                      >
-                        <span className="text-slate-600">{label}</span>
-
-                        <span className="font-semibold">{count}</span>
-                      </div>
-                    ))}
-                  </div>
-
-                  <div className="rounded-lg bg-slate-50 p-3 text-sm">
-                    <p>
-                      Sending mode:{" "}
-                      <strong className="capitalize">{audience.mode}</strong>
-                    </p>
-
-                    <p>Maximum recipients: {audience.limit}</p>
-
-                    <p className="mt-2 text-slate-500">
-                      Audience eligibility will be checked again before the
-                      scheduled follow-up.
-                    </p>
-                  </div>
-
-                  {!audience.mode_enabled && (
-                    <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
-                      The selected sending mode is currently disabled.
-                    </p>
-                  )}
-                </>
-              )}
+              <span className="text-xs text-slate-500">
+                {internal
+                  ? "Short delays use pilot sending mode."
+                  : "Minimum follow-up delay: 24 hours."}
+              </span>
             </div>
           )}
-          <input
-            type="checkbox"
-            checked={confirmed}
-            className="mt-1 h-4 w-4 accent-emerald-600"
-            onChange={(e) => setConfirmed(e.target.checked)}
-          />
 
-          <span>
-            I authorize all configured automatic follow-ups for eligible
-            contacts.
-          </span>
-        </label>
+          {/* TRIGGER NODE */}
 
-        {/* ACTIVATE */}
+          <div className="rounded-xl border border-teal-200 bg-teal-50 p-4 text-center">
+            <p className="text-xs font-semibold uppercase tracking-wide text-teal-600">
+              Trigger
+            </p>
 
-        <button
-          type="submit"
-          className={
-            "rounded-lg bg-emerald-700 px-5 py-3 " +
-            "text-sm font-semibold text-white " +
-            "hover:bg-emerald-800 disabled:opacity-50"
-          }
-          disabled={
-            busy ||
-            !confirmed ||
-            !data?.enabled ||
-            !audience?.mode_enabled ||
-            !audience?.eligible ||
-            audience.eligible > audience.limit
-          }
-        >
-          {busy ? "Processing..." : "Activate Workflow"}
-        </button>
+            <h3 className="mt-1 font-semibold text-teal-900">
+              Source Campaign Completed
+            </h3>
+
+            <p className="mt-1 text-sm text-teal-700">
+              {selectedCampaign?.name || "Select a completed campaign"}
+            </p>
+          </div>
+
+          {/* FOLLOW-UP STEPS */}
+
+          {steps.map((step, index) => {
+            const selectedTemplate = templates.find(
+              (t) => String(t.id) === step.template_id,
+            );
+
+            return (
+              <div key={index} className="space-y-3">
+                <div className="flex justify-center text-xl text-slate-400">
+                  ↓
+                </div>
+
+                <div className="space-y-4 rounded-xl border border-slate-200 p-5">
+                  {/* STEP HEADER */}
+
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-semibold text-slate-900">
+                      Follow-up {index + 1}
+                    </h3>
+
+                    <div className="flex items-center gap-2">
+                      <span className="rounded-full bg-blue-100 px-3 py-1 text-xs font-semibold text-blue-700">
+                        Step {index + 1}
+                      </span>
+
+                      {index > 0 && (
+                        <button
+                          type="button"
+                          className={btn + " text-red-700"}
+                          disabled={busy}
+                          onClick={() => removeStep(index)}
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* DELAY */}
+
+                  <label className="block text-sm font-medium">
+                    {index === 0
+                      ? "Wait After Activation"
+                      : "Wait After Previous Campaign Completes"}
+
+                    <select
+                      className={input}
+                      value={step.delay_minutes}
+                      onChange={(e) =>
+                        changeStep(
+                          index,
+                          "delay_minutes",
+                          Number(e.target.value),
+                        )
+                      }
+                    >
+                      {delays.map((delay) => (
+                        <option key={delay} value={delay}>
+                          {delayLabel(delay)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  {/* CONDITION */}
+
+                  <label className="block text-sm font-medium">
+                    Follow-up Condition
+                    <select
+                      className={input}
+                      value={step.condition}
+                      onChange={(e) =>
+                        changeStep(index, "condition", e.target.value)
+                      }
+                    >
+                      <option value="delivered">
+                        Delivered or read, no reply
+                      </option>
+
+                      <option value="read">Read, no reply</option>
+                    </select>
+                  </label>
+
+                  {/* TEMPLATE */}
+
+                  <label className="block text-sm font-medium">
+                    Approved Follow-up Template
+                    <select
+                      className={input}
+                      value={step.template_id}
+                      required
+                      onChange={(e) =>
+                        changeStep(index, "template_id", e.target.value)
+                      }
+                    >
+                      <option value="">Select Template</option>
+
+                      {templates.map((template) => (
+                        <option key={template.id} value={template.id}>
+                          {template.name}
+
+                          {" ("}
+
+                          {template.language}
+
+                          {")"}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+
+                  <AutomationStepContent
+                    template={templates.find(
+                      (t) => String(t.id) === String(step.template_id),
+                    )}
+                    step={step}
+                    disabled={busy}
+                    onChange={(key, value) => changeStep(i, key, value)}
+                  />
+                </div>
+              </div>
+            );
+          })}
+
+          {/* ADD STEP */}
+
+          <button
+            type="button"
+            className={btn + " w-full border-dashed text-emerald-700"}
+            disabled={busy || steps.length >= 3}
+            onClick={addStep}
+          >
+            + Add Follow-up
+          </button>
+
+          {steps.length >= 3 && (
+            <p className="text-center text-xs text-slate-500">
+              Maximum 3 follow-up steps reached.
+            </p>
+          )}
+
+          {/* END NODE */}
+
+          <div className="flex justify-center text-xl text-slate-400">↓</div>
+
+          <div className="rounded-xl bg-emerald-50 p-4 text-center">
+            <p className="font-semibold text-emerald-700">End Automation</p>
+
+            <p className="mt-1 text-xs text-slate-600">
+              No further automated follow-ups after the final step.
+            </p>
+          </div>
+
+          {/* WORKFLOW SUMMARY */}
+
+          <div className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">
+            <p className="font-semibold">Workflow Summary</p>
+
+            <p className="mt-2">Total Follow-up Steps: {steps.length}</p>
+
+            <p className="mt-2">
+              Each step rechecks customer replies, delivery status and marketing
+              eligibility. Contacts who reply or opt out will not receive
+              subsequent follow-ups.
+            </p>
+
+            <p className="mt-2 text-xs">
+              This version supports approved templates without media or dynamic
+              variables.
+            </p>
+          </div>
+
+          {/* CONFIRMATION */}
+
+          <label className="flex items-start gap-3 text-sm">
+            {source && (
+              <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-5">
+                <div>
+                  <h3 className="font-semibold text-slate-900">
+                    Follow-up Audience Preview
+                  </h3>
+
+                  <p className="mt-1 text-sm text-slate-500">
+                    Current estimated recipients for the first follow-up.
+                  </p>
+                </div>
+
+                {!audience ? (
+                  <p className="text-sm text-slate-500">Checking audience...</p>
+                ) : (
+                  <>
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                      <div className="rounded-xl bg-slate-50 p-4">
+                        <p className="text-sm text-slate-500">
+                          Original Recipients
+                        </p>
+                        <p className="mt-2 text-2xl font-bold">
+                          {audience.total}
+                        </p>
+                      </div>
+
+                      <div className="rounded-xl bg-emerald-50 p-4">
+                        <p className="text-sm text-emerald-700">
+                          Eligible Contacts
+                        </p>
+                        <p className="mt-2 text-2xl font-bold text-emerald-700">
+                          {audience.eligible}
+                        </p>
+                      </div>
+
+                      <div className="rounded-xl bg-red-50 p-4">
+                        <p className="text-sm text-red-700">
+                          Excluded Contacts
+                        </p>
+                        <p className="mt-2 text-2xl font-bold text-red-700">
+                          {audience.total - audience.eligible}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="space-y-3 text-sm">
+                      {[
+                        ["Failed delivery", audience.failed],
+                        ["Not delivered", audience.not_delivered],
+                        ["Not read", audience.not_read],
+                        ["Other exclusions", audience.other_excluded],
+                      ].map(([label, count]) => (
+                        <div
+                          key={label}
+                          className="flex justify-between border-b border-slate-100 pb-2"
+                        >
+                          <span className="text-slate-600">{label}</span>
+
+                          <span className="font-semibold">{count}</span>
+                        </div>
+                      ))}
+                    </div>
+
+                    <div className="rounded-lg bg-slate-50 p-3 text-sm">
+                      <p>
+                        Sending mode:{" "}
+                        <strong className="capitalize">{audience.mode}</strong>
+                      </p>
+
+                      <p>Maximum recipients: {audience.limit}</p>
+
+                      <p className="mt-2 text-slate-500">
+                        Audience eligibility will be checked again before the
+                        scheduled follow-up.
+                      </p>
+                    </div>
+
+                    {!audience.mode_enabled && (
+                      <p className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
+                        The selected sending mode is currently disabled.
+                      </p>
+                    )}
+                  </>
+                )}
+              </div>
+            )}
+            <input
+              type="checkbox"
+              checked={confirmed}
+              className="mt-1 h-4 w-4 accent-emerald-600"
+              onChange={(e) => setConfirmed(e.target.checked)}
+            />
+
+            <span>
+              I authorize all configured automatic follow-ups for eligible
+              contacts.
+            </span>
+          </label>
+
+          {/* ACTIVATE */}
+
+          <button
+            type="submit"
+            className={
+              "rounded-lg bg-emerald-700 px-5 py-3 " +
+              "text-sm font-semibold text-white " +
+              "hover:bg-emerald-800 disabled:opacity-50"
+            }
+            disabled={
+              busy ||
+              !confirmed ||
+              !data?.enabled ||
+              !audience?.mode_enabled ||
+              !audience?.eligible ||
+              audience.eligible > audience.limit
+            }
+          >
+            {busy ? "Processing..." : "Activate Workflow"}
+          </button>
         </fieldset>
       </form>
 
@@ -859,7 +877,12 @@ export default function MarketingAutomation() {
 
               <tbody>
                 {data.rules.map((r) => {
-                  const status = r.child_status || r.state;
+                  const status =
+                    r.state === "cancelled" || r.child_status === "cancelled"
+                      ? "cancelled"
+                      : r.paused_at
+                        ? "paused"
+                        : r.child_status || r.state;
 
                   return (
                     <tr key={r.id} className="border-t border-slate-100">
@@ -908,43 +931,144 @@ export default function MarketingAutomation() {
                               "bg-slate-100 text-slate-600")
                           }
                         >
-                          {status}
+                          {status === "empty"
+                            ? "No eligible contacts"
+                            : status === "review"
+                              ? "Needs review"
+                              : status}
                         </span>
                       </td>
 
                       {/* ACTION */}
 
                       <td className="p-3">
-                        {r.state === "waiting" ? (
-                          <button
-                            type="button"
-                            className={btn + " text-red-700"}
-                            disabled={busy}
-                            onClick={() => cancel(r.id)}
-                          >
-                            Cancel
-                          </button>
-                        ) : r.child_id ? (
-                          <button
-                            type="button"
-                            disabled={openingCampaign}
-                            onClick={() => openCampaign(r.child_id)}
-                            className="
-        inline-flex items-center justify-center
-        rounded-lg border border-emerald-200
-        bg-emerald-50 px-4 py-2
-        text-sm font-semibold text-emerald-700
-        transition-colors hover:bg-emerald-100
-        disabled:opacity-50
-      "
-                          >
-                            {openingCampaign
-                              ? "Opening..."
-                              : `Campaign #${r.child_id}`}
-                          </button>
-                        ) : (
-                          <span className="text-slate-400">—</span>
-                        )}
+                        <div className="flex flex-wrap items-center gap-2">
+                          {/* WORKFLOW CONTROLS */}
+
+                          {r.latest_step &&
+                            (r.state === "waiting" ||
+                              (r.state === "queued" &&
+                                (["running", "paused"].includes(
+                                  r.child_status,
+                                ) ||
+                                  (r.child_status === "completed" &&
+                                    r.remaining_count > 0)))) && (
+                              <>
+                                {/* RESUME BUTTON */}
+
+                                {r.paused_at ? (
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() =>
+                                      controlWorkflow(r.id, "resume")
+                                    }
+                                    className="
+                inline-flex items-center justify-center
+                rounded-lg border border-emerald-200
+                bg-emerald-50 px-4 py-2
+                text-sm font-semibold text-emerald-700
+                hover:bg-emerald-100
+                disabled:opacity-50
+              "
+                                  >
+                                    Resume
+                                  </button>
+                                ) : (
+                                  r.child_status !== "paused" && (
+                                    /* PAUSE BUTTON */
+
+                                    <button
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={() =>
+                                        controlWorkflow(r.id, "pause")
+                                      }
+                                      className="
+                inline-flex items-center justify-center
+                rounded-lg border border-amber-200
+                bg-amber-50 px-4 py-2
+                text-sm font-semibold text-amber-700
+                hover:bg-amber-100
+                disabled:opacity-50
+              "
+                                    >
+                                      Pause
+                                    </button>
+                                  )
+                                )}
+
+                                {/* CANCEL WORKFLOW BUTTON */}
+
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() =>
+                                    controlWorkflow(r.id, "cancel")
+                                  }
+                                  className="
+              inline-flex items-center justify-center
+              rounded-lg border border-red-200
+              bg-red-50 px-4 py-2
+              text-sm font-semibold text-red-700
+              hover:bg-red-100
+              disabled:opacity-50
+            "
+                                >
+                                  Cancel workflow
+                                </button>
+                              </>
+                            )}
+
+                          {/* CANCEL WORKFLOW NEEDING REVIEW */}
+
+                          {r.latest_step && r.state === "review" && (
+                            <button
+                              type="button"
+                              disabled={busy}
+                              onClick={() => controlWorkflow(r.id, "cancel")}
+                              className="
+          rounded-lg border border-red-200
+          bg-red-50 px-4 py-2
+          text-sm font-semibold text-red-700
+          hover:bg-red-100
+          disabled:opacity-50
+        "
+                            >
+                              Cancel workflow
+                            </button>
+                          )}
+
+                          {/* VIEW CAMPAIGN BUTTON */}
+
+                          {r.child_id && (
+                            <button
+                              type="button"
+                              disabled={openingCampaign || busy}
+                              onClick={() => openCampaign(r.child_id)}
+                              className="
+          inline-flex items-center justify-center
+          rounded-lg border border-emerald-200
+          bg-emerald-50 px-4 py-2
+          text-sm font-semibold text-emerald-700
+          transition-colors hover:bg-emerald-100
+          disabled:opacity-50
+        "
+                            >
+                              {openingCampaign
+                                ? "Opening..."
+                                : `Campaign #${r.child_id}`}
+                            </button>
+                          )}
+
+                          {/* NO AVAILABLE ACTION */}
+
+                          {!r.child_id &&
+                            (!r.latest_step ||
+                              ["cancelled", "empty"].includes(r.state)) && (
+                              <span className="text-slate-400">—</span>
+                            )}
+                        </div>
                       </td>
                     </tr>
                   );
