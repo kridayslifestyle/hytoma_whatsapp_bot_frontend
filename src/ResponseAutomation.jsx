@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { apiRequest } from "./api";
 
 const field =
-  "w-full rounded-lg border border-slate-300 px-3 py-3";
+  "w-full rounded-lg border border-slate-300 bg-white px-3 py-3";
 
 const btn =
   "rounded-lg border px-4 py-2 text-sm font-semibold disabled:opacity-50";
@@ -14,6 +14,7 @@ const blank = {
   reply: "",
   handoff: false,
   salesperson_id: "",
+  contact_tag: "",
 };
 
 export default function ResponseAutomation() {
@@ -21,20 +22,26 @@ export default function ResponseAutomation() {
   const [data, setData] = useState(null);
   const [people, setPeople] = useState([]);
   const [form, setForm] = useState(blank);
+  const [editing, setEditing] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [filter, setFilter] = useState("");
 
-  const update = (key, value) => {
+  function update(key, value) {
+
     setForm((prev) => ({
       ...prev,
       [key]: value,
     }));
-  };
+
+  }
 
   async function refresh() {
+
     setData(
       await apiRequest("/admin/response-automations")
     );
+
   }
 
   useEffect(() => {
@@ -42,11 +49,7 @@ export default function ResponseAutomation() {
     refresh().catch((e) => setError(e.message));
 
     apiRequest("/admin/salespeople")
-      .then((r) =>
-        setPeople(
-          r.salespeople.filter((p) => p.is_active)
-        )
-      )
+      .then((r) => setPeople(r.salespeople))
       .catch((e) => setError(e.message));
 
   }, []);
@@ -55,27 +58,40 @@ export default function ResponseAutomation() {
 
     e.preventDefault();
 
+    if (busy) return;
+
     setBusy(true);
     setError("");
 
     try {
 
-      await apiRequest("/admin/response-automations", {
-        method: "POST",
+      await apiRequest(
+        "/admin/response-automations" +
+          (editing ? "/" + editing : ""),
+        {
+          method: editing ? "PUT" : "POST",
 
-        body: JSON.stringify({
-          ...form,
+          body: JSON.stringify({
+            ...form,
 
-          campaign_id: Number(form.campaign_id),
+            campaign_id: Number(form.campaign_id),
 
-          salesperson_id:
-            form.handoff && form.salesperson_id
-              ? Number(form.salesperson_id)
-              : null,
-        }),
+            salesperson_id:
+              form.handoff && form.salesperson_id
+                ? Number(form.salesperson_id)
+                : null,
+          }),
+        }
+      );
+
+      setFilter(form.campaign_id);
+
+      setForm({
+        ...blank,
+        campaign_id: form.campaign_id,
       });
 
-      setForm(blank);
+      setEditing(null);
 
       await refresh();
 
@@ -121,275 +137,630 @@ export default function ResponseAutomation() {
     }
   }
 
-  return (
-    <section className="space-y-5 rounded-xl border border-slate-200 bg-white p-6">
+  function edit(r) {
 
-      <div>
-        <h2 className="text-xl font-semibold">
-          Customer Response Automation
+    setEditing(r.id);
+
+    setForm({
+      campaign_id: String(r.campaign_id),
+      keyword: r.keyword,
+      reply: r.reply,
+      handoff: r.handoff,
+
+      salesperson_id: r.salesperson_id
+        ? String(r.salesperson_id)
+        : "",
+
+      contact_tag: r.contact_tag || "",
+    });
+
+  }
+
+  const groups = [
+    ...new Map(
+      (data?.rules || []).map((r) => [
+        String(r.campaign_id),
+        r.campaign_name,
+      ])
+    ).entries(),
+  ];
+
+  return (
+
+    <section className="space-y-6 rounded-xl border border-slate-200 bg-white p-6">
+
+      {/* HEADER */}
+
+      <header>
+
+        <h2 className="text-xl font-semibold text-slate-900">
+          Customer Response Workflow Builder
         </h2>
 
         <p className="mt-1 text-sm text-slate-500">
-          Automatically respond to customer keywords
-          and quick reply buttons.
+          Create campaign-specific keyword branches,
+          automatic responses, contact tags and sales actions.
         </p>
-      </div>
+
+      </header>
+
+      {/* SENDING MODE */}
 
       <div className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800">
 
         {data?.enabled
-          ? "Pilot sending enabled — internal test numbers only."
-          : "Automatic reply sending disabled."}
+          ? "Pilot enabled — internal test numbers only."
+          : "Automatic sending disabled."}
 
       </div>
 
+      {/* ERROR */}
+
       {error && (
-        <div className="rounded-lg bg-red-50 p-3 text-red-700">
+
+        <p
+          role="alert"
+          className="rounded-lg bg-red-50 p-3 text-red-700"
+        >
           {error}
-        </div>
+        </p>
+
       )}
 
-      <form onSubmit={save} className="space-y-4">
+      {/* CREATE OR EDIT RULE */}
 
-        {/* SOURCE CAMPAIGN */}
+      <form
+        onSubmit={save}
+        className="space-y-4 rounded-xl border border-slate-200 p-5"
+      >
 
-        <label className="block">
+        <h3 className="text-lg font-semibold">
 
-          <span className="mb-2 block font-medium">
-            Source Campaign
-          </span>
+          {editing
+            ? "Edit Disabled Branch"
+            : "Create Keyword Branch"}
 
-          <select
-            className={field}
-            required
-            value={form.campaign_id}
-            onChange={(e) =>
-              update("campaign_id", e.target.value)
-            }
-          >
-            <option value="">
-              Select completed campaign
-            </option>
+        </h3>
 
-            {(data?.campaigns || []).map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
+        <fieldset
+          disabled={busy}
+          className="space-y-4"
+        >
 
-          </select>
+          {/* CAMPAIGN */}
 
-        </label>
+          <label className="block">
 
-        {/* KEYWORD */}
+            <span className="mb-2 block font-medium">
+              Source Campaign
+            </span>
 
-        <label className="block">
-
-          <span className="mb-2 block font-medium">
-            Trigger Keyword
-          </span>
-
-          <input
-            className={field}
-            required
-            maxLength={80}
-            placeholder="INTERESTED"
-            value={form.keyword}
-            onChange={(e) =>
-              update("keyword", e.target.value)
-            }
-          />
-
-          <p className="mt-1 text-xs text-slate-500">
-            Exact keyword or quick reply button text.
-            Matching is case-insensitive.
-          </p>
-
-        </label>
-
-        {/* AUTOMATIC REPLY */}
-
-        <label className="block">
-
-          <span className="mb-2 block font-medium">
-            Automatic Reply Message
-          </span>
-
-          <textarea
-            className={field}
-            required
-            rows={5}
-            maxLength={1000}
-            placeholder="Thank you for your interest in HYTOMA..."
-            value={form.reply}
-            onChange={(e) =>
-              update("reply", e.target.value)
-            }
-          />
-
-        </label>
-
-        {/* LEAD CREATION */}
-
-        <div className="rounded-lg bg-slate-50 p-4">
-
-          <label className="flex items-center gap-3">
-
-            <input
-              type="checkbox"
-              className="h-4 w-4 accent-emerald-600"
-              checked={form.handoff}
+            <select
+              className={field}
+              required
+              disabled={!!editing}
+              value={form.campaign_id}
               onChange={(e) =>
-                update("handoff", e.target.checked)
+                update("campaign_id", e.target.value)
               }
-            />
+            >
 
-            Create or flag lead for sales follow-up
+              <option value="">
+                Select completed campaign
+              </option>
+
+              {editing &&
+                !data?.campaigns.some(
+                  (c) =>
+                    String(c.id) === form.campaign_id
+                ) && (
+                  <option value={form.campaign_id}>
+                    Campaign #{form.campaign_id}
+                  </option>
+                )}
+
+              {(data?.campaigns || []).map((c) => (
+
+                <option
+                  key={c.id}
+                  value={c.id}
+                >
+                  {c.name}
+                </option>
+
+              ))}
+
+            </select>
 
           </label>
 
-          {/* SALESPERSON ASSIGNMENT */}
+          {/* KEYWORD */}
 
-          {form.handoff && (
-            <div className="mt-4">
+          <label className="block">
 
-              <p className="mb-2 text-sm font-medium">
-                Assign Salesperson
-              </p>
+            <span className="mb-2 block font-medium">
+              Trigger Keyword
+            </span>
 
-              <select
+            <input
+              className={field}
+              required
+              maxLength={80}
+              disabled={!!editing}
+              placeholder="INTERESTED"
+              value={form.keyword}
+              onChange={(e) =>
+                update("keyword", e.target.value)
+              }
+            />
+
+            <p className="mt-1 text-xs text-slate-500">
+              Exact keyword or quick reply button.
+              Matching is case-insensitive.
+            </p>
+
+          </label>
+
+          {/* MESSAGE ACTION */}
+
+          <div className="rounded-xl border border-blue-200 bg-blue-50/40 p-4">
+
+            <span className="text-xs font-semibold text-blue-700">
+              ACTION 01 — SEND MESSAGE
+            </span>
+
+            <label className="mt-3 block">
+
+              <span className="mb-2 block font-medium">
+                Automatic Reply Message
+              </span>
+
+              <textarea
                 className={field}
-                value={form.salesperson_id}
+                required
+                rows={5}
+                maxLength={1000}
+                placeholder="Thank you for your interest..."
+                value={form.reply}
                 onChange={(e) =>
-                  update(
-                    "salesperson_id",
-                    e.target.value
-                  )
+                  update("reply", e.target.value)
                 }
-              >
+              />
 
-                <option value="">
-                  Leave salesperson unassigned
-                </option>
+            </label>
 
-                {people.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
+          </div>
+
+          {/* CONTACT TAG ACTION */}
+
+          <div className="rounded-xl border border-amber-200 bg-amber-50/40 p-4">
+
+            <span className="text-xs font-semibold text-amber-700">
+              ACTION 02 — CONTACT TAGGING
+            </span>
+
+            <label className="mt-3 block">
+
+              <span className="mb-2 block font-medium">
+                Add Contact Tag (Optional)
+              </span>
+
+              <input
+                className={field}
+                maxLength={80}
+                placeholder="interested_partner"
+                value={form.contact_tag}
+                onChange={(e) =>
+                  update("contact_tag", e.target.value)
+                }
+              />
+
+            </label>
+
+            <p className="mt-2 text-xs text-slate-500">
+              Automatically add this tag after
+              the reply is accepted.
+              Existing tags will be preserved.
+            </p>
+
+          </div>
+
+          {/* SALES HANDOFF */}
+
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4">
+
+            <span className="text-xs font-semibold text-emerald-700">
+              ACTION 03 — SALES HANDOFF
+            </span>
+
+            <label className="mt-3 flex items-center gap-3">
+
+              <input
+                type="checkbox"
+                className="h-4 w-4 accent-emerald-600"
+                checked={form.handoff}
+                onChange={(e) =>
+                  update("handoff", e.target.checked)
+                }
+              />
+
+              Create or flag lead for sales follow-up
+
+            </label>
+
+            {form.handoff && (
+
+              <div className="mt-4">
+
+                <p className="mb-2 font-medium">
+                  Assign Salesperson
+                </p>
+
+                <select
+                  className={field}
+                  value={form.salesperson_id}
+                  onChange={(e) =>
+                    update(
+                      "salesperson_id",
+                      e.target.value
+                    )
+                  }
+                >
+
+                  <option value="">
+                    Leave unassigned
                   </option>
-                ))}
 
-              </select>
+                  {people
+                    .filter(
+                      (p) =>
+                        p.is_active ||
+                        String(p.id) === form.salesperson_id
+                    )
+                    .map((p) => (
 
-            </div>
-          )}
+                      <option
+                        key={p.id}
+                        value={p.id}
+                        disabled={!p.is_active}
+                      >
+                        {p.name}
+                        {p.is_active ? "" : " (inactive)"}
+                      </option>
 
-        </div>
+                    ))}
 
-        <button
-          type="submit"
-          disabled={busy || !data}
-          className={
-            btn +
-            " bg-emerald-700 text-white hover:bg-emerald-800"
-          }
-        >
-          {busy ? "Saving..." : "Create Response Rule"}
-        </button>
+                </select>
+
+              </div>
+
+            )}
+
+          </div>
+
+          {/* FORM BUTTONS */}
+
+          <div className="flex flex-wrap gap-2">
+
+            <button
+              type="submit"
+              disabled={!data || busy}
+              className={
+                btn +
+                " bg-emerald-700 text-white hover:bg-emerald-800"
+              }
+            >
+
+              {busy
+                ? "Saving..."
+                : editing
+                  ? "Save Changes"
+                  : "Create Keyword Branch"}
+
+            </button>
+
+            {editing && (
+
+              <button
+                type="button"
+                className={btn}
+                onClick={() => {
+                  setEditing(null);
+                  setForm(blank);
+                }}
+              >
+                Cancel Edit
+              </button>
+
+            )}
+
+          </div>
+
+        </fieldset>
 
       </form>
 
-      {/* EXISTING RULES */}
+      {/* VISUAL WORKFLOW HEADER */}
 
-      <div className="border-t pt-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
 
-        <div className="mb-4 flex items-center justify-between">
+        <h3 className="text-lg font-semibold">
+          Visual Response Workflows
+        </h3>
 
-          <h3 className="text-lg font-semibold">
-            Response Rules
-          </h3>
+        <button
+          type="button"
+          disabled={busy}
+          className={btn}
+          onClick={() =>
+            refresh().catch(
+              (e) => setError(e.message)
+            )
+          }
+        >
+          Refresh
+        </button>
 
-          <button
-            type="button"
-            className={btn}
-            onClick={() =>
-              refresh().catch((e) => setError(e.message))
-            }
-          >
-            Refresh
-          </button>
+      </div>
 
-        </div>
+      {/* CAMPAIGN FILTER */}
 
-        {data && data.rules.length === 0 && (
+      <select
+        className={field}
+        value={filter}
+        onChange={(e) => setFilter(e.target.value)}
+      >
 
-          <p className="py-5 text-sm text-slate-500">
-            No response rules created yet.
-          </p>
+        <option value="">
+          All Campaigns
+        </option>
 
-        )}
+        {groups.map(([id, name]) => (
 
-        {(data?.rules || []).map((r) => (
+          <option key={id} value={id}>
+            {name}
+          </option>
+
+        ))}
+
+      </select>
+
+      {/* VISUAL CAMPAIGN WORKFLOWS */}
+
+      {groups
+        .filter(
+          ([id]) => !filter || filter === id
+        )
+        .map(([id, name]) => (
 
           <div
-            key={r.id}
-            className="flex flex-wrap items-center justify-between gap-4 border-b py-4"
+            key={id}
+            className="rounded-xl border border-slate-200 bg-slate-50 p-5"
           >
 
-            <div className="min-w-0 flex-1">
+            {/* CAMPAIGN TRIGGER NODE */}
 
-              <span className="rounded-md bg-emerald-50 px-2 py-1 text-sm font-semibold text-emerald-700">
-                {r.keyword.toUpperCase()}
-              </span>
+            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-5 text-center">
 
-              <p className="mt-2 text-sm font-medium">
-                {r.campaign_name}
+              <p className="text-xs font-semibold text-emerald-700">
+                TRIGGER — CAMPAIGN REPLY
               </p>
 
-              <p className="mt-1 whitespace-pre-wrap break-words text-sm text-slate-500">
-                {r.reply}
+              <p className="mt-2 text-lg font-semibold">
+                {name}
               </p>
 
-              <p className="mt-2 text-xs text-slate-500">
-                Accepted responses: {r.accepted}
-                {" · "}
-                {r.handoff
-                  ? "Lead handoff enabled"
-                  : "Reply only"}
+              <p className="mt-1 text-xs text-slate-500">
+                Customer responds to campaign
               </p>
 
             </div>
 
-            <span
-              className={
-                "rounded-full px-3 py-1 text-xs font-semibold " +
-                (r.active
-                  ? "bg-emerald-100 text-emerald-700"
-                  : "bg-slate-100 text-slate-600")
-              }
-            >
-              {r.active ? "Active" : "Disabled"}
-            </span>
+            {/* FLOW CONNECTOR */}
 
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => toggle(r)}
-              className={
-                btn +
-                (r.active
-                  ? " border-red-200 text-red-700"
-                  : " border-emerald-200 text-emerald-700")
-              }
-            >
-              {r.active ? "Disable" : "Enable"}
-            </button>
+            <div className="py-4 text-center">
+
+              <p className="text-xl text-slate-400">
+                ↓
+              </p>
+
+              <p className="text-xs font-medium text-slate-500">
+                MATCH CUSTOMER KEYWORD
+              </p>
+
+            </div>
+
+            {/* KEYWORD BRANCHES */}
+
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+
+              {data.rules
+                .filter(
+                  (r) =>
+                    String(r.campaign_id) === id
+                )
+                .map((r) => (
+
+                  <article
+                    key={r.id}
+                    className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
+                  >
+
+                    {/* BRANCH HEADER */}
+
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+
+                      <span className="rounded-md bg-emerald-50 px-3 py-1 text-sm font-semibold text-emerald-700">
+
+                        {r.keyword.toUpperCase()}
+
+                      </span>
+
+                      <span
+                        className={
+                          "rounded-full px-3 py-1 text-xs font-semibold " +
+                          (r.active
+                            ? "bg-emerald-100 text-emerald-700"
+                            : "bg-slate-100 text-slate-500")
+                        }
+                      >
+
+                        {r.active
+                          ? "Active"
+                          : "Disabled"}
+
+                      </span>
+
+                    </div>
+
+                    {/* MESSAGE NODE */}
+
+                    <div className="rounded-lg border border-blue-100 bg-blue-50 p-3">
+
+                      <p className="mb-2 text-xs font-semibold text-blue-700">
+                        SEND TEXT MESSAGE
+                      </p>
+
+                      <p className="whitespace-pre-wrap break-words text-sm text-slate-700">
+                        {r.reply}
+                      </p>
+
+                    </div>
+
+                    {/* TAG NODE */}
+
+                    {r.contact_tag && (
+
+                      <>
+
+                        <p className="text-center text-slate-400">
+                          ↓
+                        </p>
+
+                        <div className="rounded-lg border border-amber-100 bg-amber-50 p-3">
+
+                          <p className="text-xs font-semibold text-amber-700">
+                            ADD CONTACT TAG
+                          </p>
+
+                          <p className="mt-1 break-words text-sm font-medium">
+                            {r.contact_tag}
+                          </p>
+
+                        </div>
+
+                      </>
+
+                    )}
+
+                    {/* LEAD NODE */}
+
+                    {r.handoff && (
+
+                      <>
+
+                        <p className="text-center text-slate-400">
+                          ↓
+                        </p>
+
+                        <div className="rounded-lg border border-emerald-100 bg-emerald-50 p-3">
+
+                          <p className="text-xs font-semibold text-emerald-700">
+                            CREATE OR FLAG LEAD
+                          </p>
+
+                          <p className="mt-2 text-sm">
+                            Salesperson:
+                          </p>
+
+                          <p className="font-semibold">
+
+                            {people.find(
+                              (p) =>
+                                p.id === r.salesperson_id
+                            )?.name || "Unassigned"}
+
+                          </p>
+
+                        </div>
+
+                      </>
+
+                    )}
+
+                    {/* RESPONSE COUNTER */}
+
+                    <div className="rounded-lg bg-slate-100 p-3">
+
+                      <p className="text-xs text-slate-500">
+                        Accepted Responses
+                      </p>
+
+                      <p className="mt-1 text-xl font-bold text-emerald-700">
+                        {r.accepted}
+                      </p>
+
+                    </div>
+
+                    {/* RULE CONTROLS */}
+
+                    <div className="flex flex-wrap gap-2">
+
+                      <button
+                        type="button"
+                        disabled={
+                          busy || editing === r.id
+                        }
+                        className={
+                          btn +
+                          (r.active
+                            ? " border-red-200 text-red-700"
+                            : " border-emerald-200 text-emerald-700")
+                        }
+                        onClick={() => toggle(r)}
+                      >
+
+                        {r.active
+                          ? "Disable"
+                          : "Enable"}
+
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={
+                          busy ||
+                          r.active ||
+                          !!editing
+                        }
+                        className={
+                          btn +
+                          " border-blue-200 text-blue-700"
+                        }
+                        onClick={() => edit(r)}
+                      >
+                        Edit
+                      </button>
+
+                    </div>
+
+                  </article>
+
+                ))}
+
+            </div>
+
+            <p className="mt-5 text-xs text-slate-500">
+              Unmatched replies go to Marketing Inbox.
+              STOP commands take priority.
+              Duplicate response protection remains active.
+            </p>
 
           </div>
 
         ))}
 
-      </div>
-
     </section>
+
   );
 }
