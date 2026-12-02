@@ -11,6 +11,8 @@ import AutomationStepContent, {
   supportedTemplate,
 } from "./AutomationStepContent";
 
+import ResponseAutomation from "./ResponseAutomation";
+
 const btn =
   "rounded-lg border border-slate-300 " +
   "bg-white px-4 py-2 text-sm font-semibold " +
@@ -1078,6 +1080,7 @@ export default function MarketingAutomation() {
           </div>
         )}
       </section>
+      <ResponseAutomation />
     </div>
   );
 }
