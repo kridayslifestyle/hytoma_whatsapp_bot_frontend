@@ -321,6 +321,53 @@ export default function ResponseAutomation() {
             </div>
           )}
 
+          <div className="mb-4">
+            <label className="mb-2 block font-medium text-slate-800">
+              Use Existing Attachment
+            </label>
+
+            <select
+              className="w-full rounded-lg border border-slate-300 bg-white px-3 py-3"
+              disabled={busy}
+              value={String(form.media_asset_id || "")}
+              onChange={(e) => {
+                const asset = (data?.media_assets || []).find(
+                  (a) => String(a.id) === e.target.value,
+                );
+
+                setForm((prev) => ({
+                  ...prev,
+                  media_asset_id: asset?.id ?? null,
+                  media_filename: asset?.filename ?? "",
+                  media_mime: asset?.mime ?? "",
+                }));
+
+                setError("");
+              }}
+            >
+              <option value="">Select previously uploaded attachment</option>
+
+              {form.media_asset_id &&
+                !(data?.media_assets || []).some(
+                  (a) => String(a.id) === String(form.media_asset_id),
+                ) && (
+                  <option value={form.media_asset_id}>
+                    {form.media_filename}
+                  </option>
+                )}
+
+              {(data?.media_assets || []).map((asset) => (
+                <option key={asset.id} value={asset.id}>
+                  {asset.filename} — {asset.mime} (#{asset.id})
+                </option>
+              ))}
+            </select>
+
+            <p className="mt-2 text-xs text-slate-500">
+              Select a previously uploaded file without uploading it again.
+            </p>
+          </div>
+
           {/* MESSAGE ACTION */}
 
           <div className="rounded-xl border border-blue-200 bg-blue-50/40 p-4">
