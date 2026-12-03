@@ -63,8 +63,13 @@ export default function ResponseAutomation() {
       return;
     }
 
-    if (!file.size || file.size > 4 * 1024 * 1024) {
-      setError("Attachment must be 4 MB or smaller.");
+    const maxMB =
+      file.type === "application/pdf" || file.type === "video/mp4" ? 20 : 4;
+
+    const maxBytes = maxMB * 1024 * 1024;
+
+    if (!file.size || file.size > maxBytes) {
+      setError(`Attachment must be ${maxMB} MB or smaller.`);
       return;
     }
 
@@ -293,9 +298,15 @@ export default function ResponseAutomation() {
               }}
             />
 
-            <p className="text-xs text-slate-500">
-              Supported formats: JPG, PNG, MP4 and PDF. Maximum file size: 4 MB.
-            </p>
+            <div className="space-y-1 text-xs text-slate-500">
+              <p>Supported formats: JPG, PNG, MP4 and PDF.</p>
+              <p>PDF Catalogue: Maximum 20 MB.</p>
+              <p>MP4 Video: Maximum 20 MB.</p>
+              <p>JPG and PNG Images: Maximum 4 MB.</p>
+              <p className="text-blue-600">
+                Videos above 16 MB are automatically compressed.
+              </p>
+            </div>
 
             {form.media_asset_id && (
               <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4">
