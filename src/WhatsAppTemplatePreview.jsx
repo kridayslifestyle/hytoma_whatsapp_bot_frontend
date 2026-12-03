@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 
 export default function WhatsAppTemplatePreview({
@@ -78,15 +77,17 @@ export default function WhatsAppTemplatePreview({
 
       <div style={containerStyle}>
         <div style={messageStyle}>
-          {!isAuthentication && headerType === "IMAGE" && (
-            mediaUrl ? (
+          {!isAuthentication &&
+            headerType === "IMAGE" &&
+            (mediaUrl ? (
               <img
                 src={mediaUrl}
                 alt="Template header preview"
                 style={{
                   width: "100%",
-                  maxHeight: 240,
-                  objectFit: "cover",
+                  height: "auto",
+                  objectFit: "contain",
+                  display: "block",
                   borderRadius: 8,
                   marginBottom: 12,
                 }}
@@ -103,11 +104,11 @@ export default function WhatsAppTemplatePreview({
               >
                 Select an image to preview
               </div>
-            )
-          )}
+            ))}
 
-          {!isAuthentication && headerType === "VIDEO" && (
-            mediaUrl ? (
+          {!isAuthentication &&
+            headerType === "VIDEO" &&
+            (mediaUrl ? (
               <video
                 src={mediaUrl}
                 controls
@@ -131,8 +132,7 @@ export default function WhatsAppTemplatePreview({
               >
                 Select a video to preview
               </div>
-            )
-          )}
+            ))}
 
           {isAuthentication ? (
             <>
