@@ -178,6 +178,12 @@ export default function ResponseAutomation() {
     });
   }
 
+  const selectedCampaign = (data?.campaigns || []).find(
+    (campaign) => String(campaign.id) === String(form.campaign_id),
+  );
+
+  const quickReplies = selectedCampaign?.quick_replies || [];
+
   const groups = [
     ...new Map(
       (data?.rules || []).map((r) => [String(r.campaign_id), r.campaign_name]),
@@ -276,6 +282,44 @@ export default function ResponseAutomation() {
               Exact keyword or quick reply button. Matching is case-insensitive.
             </p>
           </label>
+
+          {quickReplies.length > 0 && (
+            <div className="space-y-3 rounded-xl border border-blue-200 bg-blue-50 p-4">
+              <div>
+                <p className="text-sm font-semibold text-blue-800">
+                  AVAILABLE QUICK REPLY BUTTONS
+                </p>
+
+                <p className="mt-1 text-xs text-slate-600">
+                  Select a button to automatically configure your trigger
+                  keyword.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap gap-3">
+                {quickReplies.map((label, index) => (
+                  <button
+                    key={index}
+                    type="button"
+                    disabled={busy || !!editing}
+                    onClick={() => update("keyword", label)}
+                    className={`rounded-lg border px-4 py-2 text-sm font-semibold transition-colors ${
+                      form.keyword.toLowerCase() === label.toLowerCase()
+                        ? "border-emerald-600 bg-emerald-600 text-white"
+                        : "border-blue-200 bg-white text-blue-700 hover:bg-blue-100"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <p className="text-xs text-slate-500">
+                The workflow will respond when the customer taps this button or
+                types the same keyword.
+              </p>
+            </div>
+          )}
 
           {/* MESSAGE ACTION */}
 
