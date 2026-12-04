@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from "react";
 
 import {
@@ -22,7 +21,6 @@ import {
 
 import { apiRequest } from "./api";
 
-
 const API = "/admin/global-response-automations";
 
 const inputClass =
@@ -43,7 +41,6 @@ const primaryClass =
   "text-sm font-semibold text-white " +
   "hover:bg-emerald-800 disabled:opacity-50";
 
-
 const CATEGORIES = [
   ["general", "General / Full Home Automation"],
   ["door_lock", "Smart Door Locks"],
@@ -55,7 +52,6 @@ const CATEGORIES = [
   ["video_doorbell", "Video Door Bells"],
 ];
 
-
 const RESPONSE_TYPES = [
   ["text", "Text Message"],
   ["document", "PDF Document"],
@@ -63,13 +59,11 @@ const RESPONSE_TYPES = [
   ["image", "Image"],
 ];
 
-
 const MIME_TYPES = {
   document: ["application/pdf"],
   video: ["video/mp4"],
   image: ["image/jpeg", "image/png"],
 };
-
 
 const EMPTY_FORM = {
   name: "",
@@ -85,7 +79,6 @@ const EMPTY_FORM = {
   salesperson_id: null,
 };
 
-
 function responseIcon(type) {
   switch (type) {
     case "document":
@@ -99,44 +92,27 @@ function responseIcon(type) {
   }
 }
 
-
 function categoryLabel(value) {
-  return (
-    CATEGORIES.find(([key]) => key === value)?.[1] ||
-    value
-  );
+  return CATEGORIES.find(([key]) => key === value)?.[1] || value;
 }
-
 
 function typeLabel(value) {
-  return (
-    RESPONSE_TYPES.find(([key]) => key === value)?.[1] ||
-    value
-  );
+  return RESPONSE_TYPES.find(([key]) => key === value)?.[1] || value;
 }
-
 
 function Field({ label, children, hint }) {
   return (
     <div>
-      <div className="mb-2 text-sm font-medium text-slate-700">
-        {label}
-      </div>
+      <div className="mb-2 text-sm font-medium text-slate-700">{label}</div>
 
       {children}
 
-      {hint && (
-        <p className="mt-1.5 text-xs text-slate-500">
-          {hint}
-        </p>
-      )}
+      {hint && <p className="mt-1.5 text-xs text-slate-500">{hint}</p>}
     </div>
   );
 }
 
-
 export default function GlobalResponseAutomation() {
-
   const [data, setData] = useState({
     enabled: false,
     rules: [],
@@ -145,6 +121,7 @@ export default function GlobalResponseAutomation() {
 
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -159,7 +136,6 @@ export default function GlobalResponseAutomation() {
   const [testResult, setTestResult] = useState(null);
   const [testing, setTesting] = useState(false);
 
-
   async function loadData() {
     setLoading(true);
 
@@ -171,20 +147,16 @@ export default function GlobalResponseAutomation() {
         rules: result.rules || [],
         media_assets: result.media_assets || [],
       });
-
     } catch (err) {
       setError(err.message);
-
     } finally {
       setLoading(false);
     }
   }
 
-
   useEffect(() => {
     loadData();
   }, []);
-
 
   function updateForm(key, value) {
     setForm((previous) => ({
@@ -192,7 +164,6 @@ export default function GlobalResponseAutomation() {
       [key]: value,
     }));
   }
-
 
   function openCreate() {
     setEditingId(null);
@@ -202,13 +173,11 @@ export default function GlobalResponseAutomation() {
     setShowForm(true);
   }
 
-
   function closeForm() {
     setShowForm(false);
     setEditingId(null);
     setForm({ ...EMPTY_FORM });
   }
-
 
   function editRule(rule) {
     if (rule.active) {
@@ -225,9 +194,7 @@ export default function GlobalResponseAutomation() {
       match_type: rule.match_type || "smart",
       keywords: (rule.keywords || []).join("\n"),
       reply: rule.reply || "",
-      media_asset_id: rule.media_asset_id
-        ? String(rule.media_asset_id)
-        : "",
+      media_asset_id: rule.media_asset_id ? String(rule.media_asset_id) : "",
       contact_tag: rule.contact_tag || "",
       priority: rule.priority || 100,
       handoff: Boolean(rule.handoff),
@@ -239,11 +206,66 @@ export default function GlobalResponseAutomation() {
     setShowForm(true);
   }
 
+  async function uploadMedia(file) {
+    if (!file || uploading || busy) return;
+
+    setError("");
+    setNotice("");
+
+    const allowedTypes = MIME_TYPES[form.response_type] || [];
+
+    if (!allowedTypes.includes(file.type)) {
+      setError("Selected file does not match the response type.");
+      return;
+    }
+
+    const maxSize =
+      form.response_type === "image" ? 4 * 1024 * 1024 : 20 * 1024 * 1024;
+
+    if (file.size > maxSize) {
+      setError(
+        form.response_type === "image"
+          ? "Image must be below 4 MB."
+          : "Attachment must be below 20 MB.",
+      );
+      return;
+    }
+
+    setUploading(true);
+
+    try {
+      const body = new FormData();
+
+      body.append("file", file);
+
+      const result = await apiRequest("/admin/response-automations/media", {
+        method: "POST",
+        body,
+      });
+
+      if (!result?.id) {
+        throw new Error("Upload completed but media ID is missing.");
+      }
+
+      setForm((previous) => ({
+        ...previous,
+        media_asset_id: String(result.id),
+      }));
+
+      await loadData();
+
+      setNotice(`Attachment uploaded successfully: ${file.name}`);
+    } catch (err) {
+      setError(err.message || "Unable to upload attachment.");
+    } finally {
+      setUploading(false);
+    }
+  }
 
   async function saveRule(event) {
     event.preventDefault();
 
-    if (busy) return;
+    if (busy || uploading) return;
 
     setError("");
     setNotice("");
@@ -253,7 +275,7 @@ export default function GlobalResponseAutomation() {
         form.keywords
           .split(/[\n,]+/)
           .map((item) => item.trim())
-          .filter(Boolean)
+          .filter(Boolean),
       ),
     ];
 
@@ -267,29 +289,19 @@ export default function GlobalResponseAutomation() {
       return;
     }
 
-    if (
-      form.response_type !== "text" &&
-      !form.media_asset_id
-    ) {
+    if (form.response_type !== "text" && !form.media_asset_id) {
       setError("Select a media attachment.");
       return;
     }
 
-    if (
-      form.response_type === "text" &&
-      !form.reply.trim()
-    ) {
+    if (form.response_type === "text" && !form.reply.trim()) {
       setError("Enter an automatic reply.");
       return;
     }
 
     const priority = Number(form.priority);
 
-    if (
-      !Number.isInteger(priority) ||
-      priority < 1 ||
-      priority > 1000
-    ) {
+    if (!Number.isInteger(priority) || priority < 1 || priority > 1000) {
       setError("Priority must be between 1 and 1000.");
       return;
     }
@@ -302,9 +314,7 @@ export default function GlobalResponseAutomation() {
       keywords,
       reply: form.reply.trim(),
       media_asset_id:
-        form.response_type === "text"
-          ? null
-          : Number(form.media_asset_id),
+        form.response_type === "text" ? null : Number(form.media_asset_id),
       contact_tag: form.contact_tag.trim() || null,
       priority,
       handoff: form.handoff,
@@ -314,32 +324,26 @@ export default function GlobalResponseAutomation() {
     setBusy(true);
 
     try {
-      await apiRequest(
-        editingId ? `${API}/${editingId}` : API,
-        {
-          method: editingId ? "PUT" : "POST",
-          body: JSON.stringify(payload),
-        }
-      );
+      await apiRequest(editingId ? `${API}/${editingId}` : API, {
+        method: editingId ? "PUT" : "POST",
+        body: JSON.stringify(payload),
+      });
 
       setNotice(
         editingId
           ? "Response rule updated."
-          : "Response rule created as disabled."
+          : "Response rule created as disabled.",
       );
 
       closeForm();
 
       await loadData();
-
     } catch (err) {
       setError(err.message);
-
     } finally {
       setBusy(false);
     }
   }
-
 
   async function toggleRule(rule) {
     if (busy) return;
@@ -347,16 +351,12 @@ export default function GlobalResponseAutomation() {
     const nextActive = !rule.active;
 
     if (nextActive && !data.enabled) {
-      setError(
-        "Global response automation is disabled on the server."
-      );
+      setError("Global response automation is disabled on the server.");
       return;
     }
 
     if (
-      !window.confirm(
-        `${nextActive ? "Enable" : "Disable"} "${rule.name}"?`
-      )
+      !window.confirm(`${nextActive ? "Enable" : "Disable"} "${rule.name}"?`)
     ) {
       return;
     }
@@ -366,32 +366,24 @@ export default function GlobalResponseAutomation() {
     setNotice("");
 
     try {
-      await apiRequest(
-        `${API}/${rule.id}/status`,
-        {
-          method: "PATCH",
-          body: JSON.stringify({
-            active: nextActive,
-          }),
-        }
-      );
+      await apiRequest(`${API}/${rule.id}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({
+          active: nextActive,
+        }),
+      });
 
       setNotice(
-        nextActive
-          ? "Response rule enabled."
-          : "Response rule disabled."
+        nextActive ? "Response rule enabled." : "Response rule disabled.",
       );
 
       await loadData();
-
     } catch (err) {
       setError(err.message);
-
     } finally {
       setBusy(false);
     }
   }
-
 
   async function runTest() {
     if (!testMessage.trim() || testing) return;
@@ -401,45 +393,31 @@ export default function GlobalResponseAutomation() {
     setError("");
 
     try {
-      const result = await apiRequest(
-        `${API}/test`,
-        {
-          method: "POST",
-          body: JSON.stringify({
-            message: testMessage.trim(),
-          }),
-        }
-      );
+      const result = await apiRequest(`${API}/test`, {
+        method: "POST",
+        body: JSON.stringify({
+          message: testMessage.trim(),
+        }),
+      });
 
       setTestResult(result);
-
     } catch (err) {
       setError(err.message);
-
     } finally {
       setTesting(false);
     }
   }
 
-
   const rules = data.rules;
   const assets = data.media_assets;
 
-  const activeCount = rules.filter(
-    (rule) => rule.active
-  ).length;
+  const activeCount = rules.filter((rule) => rule.active).length;
 
-
-  const availableAssets = assets.filter(
-    (asset) =>
-      MIME_TYPES[form.response_type]?.includes(
-        asset.mime
-      )
+  const availableAssets = assets.filter((asset) =>
+    MIME_TYPES[form.response_type]?.includes(asset.mime),
   );
 
-
   const filteredRules = rules.filter((rule) => {
-
     const matchesSearch = [
       rule.name,
       rule.product_category,
@@ -457,16 +435,12 @@ export default function GlobalResponseAutomation() {
     return matchesSearch && matchesFilter;
   });
 
-
   return (
     <div className="space-y-6 p-4 lg:p-6">
-
       {/* PAGE HEADER */}
 
       <div className="flex flex-wrap items-center justify-between gap-4">
-
         <div className="flex items-start gap-3">
-
           <div className="rounded-xl bg-emerald-100 p-3 text-emerald-700">
             <Bot size={26} />
           </div>
@@ -477,24 +451,19 @@ export default function GlobalResponseAutomation() {
             </h1>
 
             <p className="mt-1 text-sm text-slate-500">
-              Automatically respond to customer enquiries
-              without a marketing campaign.
+              Automatically respond to customer enquiries without a marketing
+              campaign.
             </p>
           </div>
-
         </div>
 
         <div className="flex flex-wrap gap-2">
-
           <button
             className={buttonClass}
             onClick={loadData}
             disabled={loading || busy}
           >
-            <RefreshCw
-              size={16}
-              className={loading ? "animate-spin" : ""}
-            />
+            <RefreshCw size={16} className={loading ? "animate-spin" : ""} />
             Refresh
           </button>
 
@@ -506,21 +475,15 @@ export default function GlobalResponseAutomation() {
             <Plus size={18} />
             Create Response
           </button>
-
         </div>
-
       </div>
-
 
       {/* SERVER STATUS */}
 
       <div className="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4">
-
         <div
           className={`h-3 w-3 rounded-full ${
-            data.enabled
-              ? "bg-emerald-500"
-              : "bg-slate-400"
+            data.enabled ? "bg-emerald-500" : "bg-slate-400"
           }`}
         />
 
@@ -534,14 +497,11 @@ export default function GlobalResponseAutomation() {
           </p>
 
           <p className="text-xs text-slate-500">
-            Live sending is controlled by the backend.
-            Current implementation is restricted to
-            authorized test numbers.
+            Live sending is controlled by the backend. Current implementation is
+            restricted to authorized test numbers.
           </p>
         </div>
-
       </div>
-
 
       {/* ALERTS */}
 
@@ -565,79 +525,56 @@ export default function GlobalResponseAutomation() {
         </div>
       )}
 
-
       {/* STATISTICS */}
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-
         {[
           ["Total Rules", rules.length],
           ["Active Rules", activeCount],
           ["Disabled Rules", rules.length - activeCount],
           ["Media Assets", assets.length],
         ].map(([label, value]) => (
-
           <div
             key={label}
             className="rounded-xl border border-slate-200 bg-white p-5"
           >
-            <p className="text-sm text-slate-500">
-              {label}
-            </p>
+            <p className="text-sm text-slate-500">{label}</p>
 
-            <p className="mt-2 text-3xl font-bold text-slate-900">
-              {value}
-            </p>
+            <p className="mt-2 text-3xl font-bold text-slate-900">{value}</p>
           </div>
-
         ))}
-
       </div>
-
 
       {/* CREATE / EDIT FORM */}
 
       {showForm && (
-
         <form
           onSubmit={saveRule}
           className="space-y-6 rounded-2xl border border-slate-200 bg-white p-5"
         >
-
           <div className="flex items-center justify-between">
-
             <h2 className="text-lg font-bold text-slate-900">
-              {editingId
-                ? "Edit Global Response"
-                : "Create Global Response"}
+              {editingId ? "Edit Global Response" : "Create Global Response"}
             </h2>
 
             <button
               type="button"
               className={buttonClass}
-              disabled={busy}
+              disabled={busy || uploading}
               onClick={closeForm}
             >
               <X size={18} />
             </button>
-
           </div>
 
-          <fieldset
-            disabled={busy}
-            className="space-y-5"
-          >
-
+          <fieldset disabled={busy || uploading} className="space-y-5">
             <div className="grid gap-4 md:grid-cols-2">
-
               <Field label="Response Name">
                 <input
                   className={inputClass}
                   value={form.name}
                   maxLength={120}
-                  onChange={(e) =>
-                    updateForm("name", e.target.value)
-                  }
+                  onChange={(e) => updateForm("name", e.target.value)}
                   placeholder="Company Catalogue"
                   required
                 />
@@ -648,10 +585,7 @@ export default function GlobalResponseAutomation() {
                   className={inputClass}
                   value={form.product_category}
                   onChange={(e) =>
-                    updateForm(
-                      "product_category",
-                      e.target.value
-                    )
+                    updateForm("product_category", e.target.value)
                   }
                 >
                   {CATEGORIES.map(([value, label]) => (
@@ -661,43 +595,27 @@ export default function GlobalResponseAutomation() {
                   ))}
                 </select>
               </Field>
-
             </div>
-
 
             {/* TRIGGER NODE */}
 
             <div className="space-y-4 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
-
               <p className="text-xs font-bold tracking-wide text-emerald-700">
                 TRIGGER — CUSTOMER MESSAGE
               </p>
 
               <Field label="Matching Method">
-
                 <select
                   className={inputClass}
                   value={form.match_type}
-                  onChange={(e) =>
-                    updateForm(
-                      "match_type",
-                      e.target.value
-                    )
-                  }
+                  onChange={(e) => updateForm("match_type", e.target.value)}
                 >
-                  <option value="smart">
-                    Smart Keyword Matching
-                  </option>
+                  <option value="smart">Smart Keyword Matching</option>
 
-                  <option value="phrase">
-                    Contains Phrase
-                  </option>
+                  <option value="phrase">Contains Phrase</option>
 
-                  <option value="exact">
-                    Exact Match
-                  </option>
+                  <option value="exact">Exact Match</option>
                 </select>
-
               </Field>
 
               <Field
@@ -714,9 +632,7 @@ export default function GlobalResponseAutomation() {
                     "share brochure\n" +
                     "catalogue pampinchandi"
                   }
-                  onChange={(e) =>
-                    updateForm("keywords", e.target.value)
-                  }
+                  onChange={(e) => updateForm("keywords", e.target.value)}
                   required
                 />
               </Field>
@@ -731,24 +647,16 @@ export default function GlobalResponseAutomation() {
                   max={1000}
                   className={inputClass}
                   value={form.priority}
-                  onChange={(e) =>
-                    updateForm("priority", e.target.value)
-                  }
+                  onChange={(e) => updateForm("priority", e.target.value)}
                 />
               </Field>
-
             </div>
 
-            <ArrowDown
-              size={22}
-              className="mx-auto text-slate-400"
-            />
-
+            <ArrowDown size={22} className="mx-auto text-slate-400" />
 
             {/* RESPONSE ACTION */}
 
             <div className="space-y-4 rounded-xl border border-blue-200 bg-blue-50 p-4">
-
               <p className="text-xs font-bold tracking-wide text-blue-700">
                 ACTION 01 — SEND RESPONSE
               </p>
@@ -774,37 +682,25 @@ export default function GlobalResponseAutomation() {
               </Field>
 
               {form.response_type !== "text" && (
-
                 <Field
                   label="Select Existing Attachment"
                   hint="Reuse a file already stored in your media library."
                 >
-
                   <select
                     className={inputClass}
                     value={form.media_asset_id}
                     onChange={(e) =>
-                      updateForm(
-                        "media_asset_id",
-                        e.target.value
-                      )
+                      updateForm("media_asset_id", e.target.value)
                     }
                     required
                   >
-
-                    <option value="">
-                      Choose an attachment
-                    </option>
+                    <option value="">Choose an attachment</option>
 
                     {availableAssets.map((asset) => (
-                      <option
-                        key={asset.id}
-                        value={asset.id}
-                      >
+                      <option key={asset.id} value={asset.id}>
                         {asset.filename} (#{asset.id})
                       </option>
                     ))}
-
                   </select>
 
                   {!availableAssets.length && (
@@ -812,9 +708,67 @@ export default function GlobalResponseAutomation() {
                       No matching attachments are available.
                     </p>
                   )}
-
                 </Field>
+              )}
 
+              {form.response_type !== "text" && (
+                <Field
+                  label="Upload New Attachment"
+                  hint={
+                    form.response_type === "image"
+                      ? "Supported: JPG, PNG — Maximum 4 MB"
+                      : form.response_type === "video"
+                        ? "Supported: MP4 — Maximum 20 MB"
+                        : "Supported: PDF — Maximum 20 MB"
+                  }
+                >
+                  <div className="rounded-xl border-2 border-dashed border-slate-300 bg-white p-5">
+                    <div className="flex flex-col items-center justify-center gap-3">
+                      <FileText size={32} className="text-slate-400" />
+
+                      <p className="text-sm font-semibold text-slate-700">
+                        Upload a new attachment
+                      </p>
+
+                      <p className="text-xs text-slate-500">
+                        Uploaded files will be saved in your shared media
+                        library.
+                      </p>
+
+                      <label
+                        className={`${primaryClass} ${
+                          uploading || busy
+                            ? "pointer-events-none opacity-50"
+                            : "cursor-pointer"
+                        }`}
+                      >
+                        {uploading ? "Uploading..." : "Choose File"}
+
+                        <input
+                          type="file"
+                          className="hidden"
+                          disabled={uploading || busy}
+                          accept={
+                            form.response_type === "document"
+                              ? ".pdf"
+                              : form.response_type === "video"
+                                ? ".mp4"
+                                : ".jpg,.jpeg,.png"
+                          }
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+
+                            if (file) {
+                              uploadMedia(file);
+                            }
+
+                            e.target.value = "";
+                          }}
+                        />
+                      </label>
+                    </div>
+                  </div>
+                </Field>
               )}
 
               <Field label="Automatic Reply Message">
@@ -822,37 +776,23 @@ export default function GlobalResponseAutomation() {
                   rows={6}
                   className={inputClass}
                   value={form.reply}
-                  maxLength={
-                    form.response_type === "text"
-                      ? 4096
-                      : 1024
-                  }
-                  onChange={(e) =>
-                    updateForm("reply", e.target.value)
-                  }
+                  maxLength={form.response_type === "text" ? 4096 : 1024}
+                  onChange={(e) => updateForm("reply", e.target.value)}
                   placeholder="Thank you for your interest in HYTOMA Automation..."
                 />
 
                 <p className="mt-1 text-right text-xs text-slate-500">
                   {form.reply.length}/
-                  {form.response_type === "text"
-                    ? 4096
-                    : 1024}
+                  {form.response_type === "text" ? 4096 : 1024}
                 </p>
               </Field>
-
             </div>
 
-            <ArrowDown
-              size={22}
-              className="mx-auto text-slate-400"
-            />
-
+            <ArrowDown size={22} className="mx-auto text-slate-400" />
 
             {/* CONTACT TAG */}
 
             <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
-
               <p className="mb-4 text-xs font-bold tracking-wide text-amber-700">
                 ACTION 02 — CONTACT TAGGING
               </p>
@@ -866,80 +806,59 @@ export default function GlobalResponseAutomation() {
                   value={form.contact_tag}
                   maxLength={80}
                   placeholder="catalogue_requested"
-                  onChange={(e) =>
-                    updateForm(
-                      "contact_tag",
-                      e.target.value
-                    )
-                  }
+                  onChange={(e) => updateForm("contact_tag", e.target.value)}
                 />
               </Field>
-
             </div>
-
 
             {/* FUTURE HANDOFF */}
 
             <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-
               <p className="text-xs font-bold tracking-wide text-slate-600">
                 ACTION 03 — SALES HANDOFF
               </p>
 
               <p className="mt-2 text-sm text-slate-500">
-                Sales handoff will be available after the
-                backend execution integration is completed.
+                Sales handoff will be available after the backend execution
+                integration is completed.
               </p>
-
             </div>
-
           </fieldset>
-
 
           {/* FORM ACTIONS */}
 
           <div className="flex justify-end gap-3">
-
             <button
               type="button"
               className={buttonClass}
               onClick={closeForm}
-              disabled={busy}
+              disabled={busy || uploading}
             >
               Cancel
             </button>
 
-            <button
-              type="submit"
-              className={primaryClass}
-              disabled={busy}
-            >
+            <button type="submit" className={primaryClass} disabled={busy || uploading}>
               {busy
                 ? "Saving..."
                 : editingId
                   ? "Save Changes"
                   : "Create Response"}
             </button>
-
           </div>
-
         </form>
-
       )}
-
 
       {/* MESSAGE TESTER */}
 
       <div className="rounded-2xl border border-slate-200 bg-white p-5">
-
         <h2 className="flex items-center gap-2 text-lg font-bold text-slate-900">
           <MessageSquare size={20} />
           Smart Response Tester
         </h2>
 
         <p className="mt-1 text-sm text-slate-500">
-          Test customer messages against saved rules,
-          including disabled rules. No WhatsApp message is sent.
+          Test customer messages against saved rules, including disabled rules.
+          No WhatsApp message is sent.
         </p>
 
         <textarea
@@ -954,7 +873,6 @@ export default function GlobalResponseAutomation() {
         />
 
         <div className="mt-3 flex flex-wrap gap-2">
-
           {[
             "Send me your catalogue",
             "Share brochure",
@@ -962,7 +880,6 @@ export default function GlobalResponseAutomation() {
             "Send pergola photos",
             "Send product videos",
           ].map((message) => (
-
             <button
               key={message}
               className="rounded-full border border-slate-200 px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-100"
@@ -973,9 +890,7 @@ export default function GlobalResponseAutomation() {
             >
               {message}
             </button>
-
           ))}
-
         </div>
 
         <button
@@ -985,28 +900,16 @@ export default function GlobalResponseAutomation() {
         >
           <PlayCircle size={17} />
 
-          {testing
-            ? "Testing..."
-            : "Test Message"}
+          {testing ? "Testing..." : "Test Message"}
         </button>
 
-
         {testResult && (
-
           <div className="mt-4 space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4">
-
             <div className="flex items-center gap-2">
-
               {testResult.matched ? (
-                <CheckCircle
-                  size={20}
-                  className="text-emerald-600"
-                />
+                <CheckCircle size={20} className="text-emerald-600" />
               ) : (
-                <AlertCircle
-                  size={20}
-                  className="text-slate-500"
-                />
+                <AlertCircle size={20} className="text-slate-500" />
               )}
 
               <p className="font-semibold text-slate-800">
@@ -1014,7 +917,6 @@ export default function GlobalResponseAutomation() {
                   ? `Matched: ${testResult.rule_name}`
                   : "No Matching Response"}
               </p>
-
             </div>
 
             <p className="text-xs text-slate-500">
@@ -1022,30 +924,18 @@ export default function GlobalResponseAutomation() {
             </p>
 
             {testResult.matched && (
-
               <div className="space-y-2 text-sm text-slate-700">
-
                 <p>
-                  Matched phrase:
-                  {" "}
-                  <strong>
-                    {testResult.matched_keyword}
-                  </strong>
+                  Matched phrase: <strong>{testResult.matched_keyword}</strong>
                 </p>
 
-                <p>
-                  Response type:
-                  {" "}
-                  {typeLabel(testResult.response_type)}
-                </p>
+                <p>Response type: {typeLabel(testResult.response_type)}</p>
 
                 <p>
-                  Attachment:
-                  {" "}
+                  Attachment:{" "}
                   {assets.find(
                     (asset) =>
-                      String(asset.id) ===
-                      String(testResult.media_asset_id)
+                      String(asset.id) === String(testResult.media_asset_id),
                   )?.filename || "None"}
                 </p>
 
@@ -1054,33 +944,22 @@ export default function GlobalResponseAutomation() {
                 </div>
 
                 <p className="text-xs text-slate-500">
-                  Simulation only — delivery and live
-                  eligibility have not been tested.
+                  Simulation only — delivery and live eligibility have not been
+                  tested.
                 </p>
-
               </div>
-
             )}
-
           </div>
-
         )}
-
       </div>
-
 
       {/* RULE FILTERS */}
 
       <div className="flex flex-wrap items-center justify-between gap-3">
-
-        <h2 className="text-lg font-bold text-slate-900">
-          Response Workflows
-        </h2>
+        <h2 className="text-lg font-bold text-slate-900">Response Workflows</h2>
 
         <div className="flex flex-wrap gap-2">
-
           <div className="relative">
-
             <Search
               size={16}
               className="absolute left-3 top-3 text-slate-400"
@@ -1092,7 +971,6 @@ export default function GlobalResponseAutomation() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
-
           </div>
 
           <select
@@ -1104,60 +982,38 @@ export default function GlobalResponseAutomation() {
             <option value="active">Active</option>
             <option value="disabled">Disabled</option>
           </select>
-
         </div>
-
       </div>
-
 
       {/* WORKFLOW CARDS */}
 
       {loading ? (
-
         <div className="rounded-xl border bg-white p-8 text-center text-slate-500">
           Loading response workflows...
         </div>
-
       ) : filteredRules.length === 0 ? (
-
         <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center">
-
-          <Bot
-            size={36}
-            className="mx-auto mb-3 text-slate-400"
-          />
+          <Bot size={36} className="mx-auto mb-3 text-slate-400" />
 
           <p className="font-semibold text-slate-700">
             No response workflows found
           </p>
-
         </div>
-
       ) : (
-
         <div className="grid items-start gap-5 xl:grid-cols-3 lg:grid-cols-2">
-
           {filteredRules.map((rule) => {
-
-            const Icon = responseIcon(
-              rule.response_type
-            );
+            const Icon = responseIcon(rule.response_type);
 
             return (
-
               <div
                 key={rule.id}
                 className="space-y-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
               >
-
                 {/* RULE HEADER */}
 
                 <div className="flex items-start justify-between gap-2">
-
                   <div>
-                    <h3 className="font-bold text-slate-900">
-                      {rule.name}
-                    </h3>
+                    <h3 className="font-bold text-slate-900">{rule.name}</h3>
 
                     <p className="mt-1 text-xs text-slate-500">
                       {categoryLabel(rule.product_category)}
@@ -1173,33 +1029,24 @@ export default function GlobalResponseAutomation() {
                   >
                     {rule.active ? "Active" : "Disabled"}
                   </span>
-
                 </div>
-
 
                 {/* TRIGGER */}
 
                 <div className="rounded-xl border border-emerald-100 bg-emerald-50 p-3">
-
                   <p className="mb-2 text-xs font-semibold text-emerald-700">
                     CUSTOMER MESSAGE MATCH
                   </p>
 
                   <div className="flex flex-wrap gap-1.5">
-
-                    {(rule.keywords || []).map(
-                      (keyword, index) => (
-
-                        <span
-                          key={`${keyword}-${index}`}
-                          className="rounded-md bg-white px-2 py-1 text-xs text-emerald-800"
-                        >
-                          {keyword}
-                        </span>
-
-                      )
-                    )}
-
+                    {(rule.keywords || []).map((keyword, index) => (
+                      <span
+                        key={`${keyword}-${index}`}
+                        className="rounded-md bg-white px-2 py-1 text-xs text-emerald-800"
+                      >
+                        {keyword}
+                      </span>
+                    ))}
                   </div>
 
                   <p className="mt-3 text-xs text-slate-500">
@@ -1207,59 +1054,40 @@ export default function GlobalResponseAutomation() {
                     {" · "}
                     Priority {rule.priority}
                   </p>
-
                 </div>
 
-                <ArrowDown
-                  size={18}
-                  className="mx-auto text-slate-400"
-                />
-
+                <ArrowDown size={18} className="mx-auto text-slate-400" />
 
                 {/* SEND RESPONSE */}
 
                 <div className="rounded-xl border border-blue-100 bg-blue-50 p-3">
-
                   <div className="flex items-center gap-2 text-xs font-bold text-blue-700">
                     <Icon size={17} />
                     SEND {typeLabel(rule.response_type).toUpperCase()}
                   </div>
 
                   {rule.media_filename && (
-
                     <div className="mt-3 break-all rounded-lg border border-blue-100 bg-white p-3">
-
-                      <p className="text-xs text-slate-500">
-                        Attachment
-                      </p>
+                      <p className="text-xs text-slate-500">Attachment</p>
 
                       <p className="mt-1 text-sm font-semibold text-slate-800">
                         {rule.media_filename}
                       </p>
-
                     </div>
-
                   )}
 
                   <p className="mt-3 max-h-48 overflow-y-auto whitespace-pre-wrap break-words text-sm leading-relaxed text-slate-700">
                     {rule.reply}
                   </p>
-
                 </div>
-
 
                 {/* CONTACT TAG NODE */}
 
                 {rule.contact_tag && (
-
                   <>
-                    <ArrowDown
-                      size={18}
-                      className="mx-auto text-slate-400"
-                    />
+                    <ArrowDown size={18} className="mx-auto text-slate-400" />
 
                     <div className="rounded-xl border border-amber-100 bg-amber-50 p-3">
-
                       <p className="flex items-center gap-2 text-xs font-semibold text-amber-700">
                         <Tag size={15} />
                         CONFIGURED CONTACT TAG
@@ -1272,18 +1100,13 @@ export default function GlobalResponseAutomation() {
                       <p className="mt-1 text-xs text-slate-500">
                         Execution pending integration
                       </p>
-
                     </div>
-
                   </>
-
                 )}
-
 
                 {/* RULE CONTROLS */}
 
                 <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-3">
-
                   <button
                     className={
                       rule.active
@@ -1291,9 +1114,7 @@ export default function GlobalResponseAutomation() {
                         : primaryClass
                     }
                     disabled={
-                      busy ||
-                      loading ||
-                      (!rule.active && !data.enabled)
+                      busy || loading || (!rule.active && !data.enabled)
                     }
                     onClick={() => toggleRule(rule)}
                   >
@@ -1314,26 +1135,17 @@ export default function GlobalResponseAutomation() {
                     <Pencil size={15} />
                     Edit
                   </button>
-
                 </div>
-
               </div>
-
             );
-
           })}
-
         </div>
-
       )}
 
-
       <p className="text-xs text-slate-500">
-        Global responses are independent of marketing
-        campaigns. Existing campaign automation and
-        customer qualification rules remain separate.
+        Global responses are independent of marketing campaigns. Existing
+        campaign automation and customer qualification rules remain separate.
       </p>
-
     </div>
   );
 }
