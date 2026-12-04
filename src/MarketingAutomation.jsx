@@ -12,6 +12,7 @@ import AutomationStepContent, {
 } from "./AutomationStepContent";
 
 import ResponseAutomation from "./ResponseAutomation";
+import GlobalResponseAutomation from "./GlobalResponseAutomation";
 
 const btn =
   "rounded-lg border border-slate-300 " +
@@ -46,7 +47,7 @@ const statusColors = {
   paused: "bg-amber-100 text-amber-800",
 };
 
-export default function MarketingAutomation() {
+function FollowUpAutomation() {
   const [data, setData] = useState(null);
 
   const [templates, setTemplates] = useState([]);
@@ -1080,9 +1081,135 @@ export default function MarketingAutomation() {
           </div>
         )}
       </section>
-      <ResponseAutomation />
     </div>
   );
 }
 
-/*  */
+
+export default function MarketingAutomation() {
+  const [activeTab, setActiveTab] = useState("followup");
+
+  const tabs = [
+    {
+      id: "followup",
+      label: "Follow-up Automation",
+      description: "Automated campaign follow-up sequences",
+    },
+    {
+      id: "response",
+      label: "Campaign Response Automation",
+      description: "Keyword and Quick Reply workflows",
+    },
+    {
+      id: "global",
+      label: "Global Response Automation",
+      description: "Smart responses to direct customer enquiries",
+    },
+  ];
+
+  return (
+    <div className="space-y-5">
+
+      {/* AUTOMATION NAVIGATION */}
+
+      <div className="rounded-2xl border border-slate-200 bg-white p-4">
+
+        <div className="mb-4">
+          <h2 className="text-xl font-bold text-slate-900">
+            Marketing Automation
+          </h2>
+
+          <p className="mt-1 text-sm text-slate-500">
+            Manage campaign follow-ups, customer responses
+            and incoming WhatsApp enquiries.
+          </p>
+        </div>
+
+        <div
+          role="tablist"
+          aria-label="Automation sections"
+          className="grid gap-3 md:grid-cols-3"
+        >
+
+          {tabs.map((tab) => {
+
+            const selected = activeTab === tab.id;
+
+            return (
+
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                onClick={() => setActiveTab(tab.id)}
+                className={`rounded-xl border p-4 text-left transition-all ${
+                  selected
+                    ? "border-emerald-600 bg-emerald-50 ring-1 ring-emerald-600"
+                    : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"
+                }`}
+              >
+
+                <div className="flex items-center gap-2">
+
+                  <span
+                    className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                      selected
+                        ? "bg-emerald-600"
+                        : "bg-slate-300"
+                    }`}
+                  />
+
+                  <span
+                    className={`text-sm font-semibold ${
+                      selected
+                        ? "text-emerald-800"
+                        : "text-slate-700"
+                    }`}
+                  >
+                    {tab.label}
+                  </span>
+
+                </div>
+
+                <p className="mt-2 text-xs leading-relaxed text-slate-500">
+                  {tab.description}
+                </p>
+
+              </button>
+
+            );
+
+          })}
+
+        </div>
+
+      </div>
+
+
+      {/* FOLLOW-UP AUTOMATION */}
+
+      {activeTab === "followup" && (
+        <FollowUpAutomation />
+      )}
+
+
+      {/* CAMPAIGN RESPONSE AUTOMATION */}
+
+      {activeTab === "response" && (
+        <ResponseAutomation />
+      )}
+
+
+      {/* GLOBAL RESPONSE AUTOMATION */}
+
+      {activeTab === "global" && (
+        <GlobalResponseAutomation />
+      )}
+
+    </div>
+  );
+}
+
+
+
