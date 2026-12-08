@@ -1176,7 +1176,7 @@ export default function GlobalResponseAutomation() {
                       </p>
 
                       <p className="mt-1 text-xs text-slate-500">
-                        Execution pending integration
+                        Applied after WhatsApp accepts the automatic response
                       </p>
                     </div>
                   </>
