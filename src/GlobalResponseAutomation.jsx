@@ -22,6 +22,7 @@ import {
 import { apiRequest } from "./api";
 
 import GlobalResponseAnalytics from "./GlobalResponseAnalytics";
+import GlobalResponseControls from "./GlobalResponseControls";
 
 const API = "/admin/global-response-automations";
 
@@ -924,6 +925,8 @@ export default function GlobalResponseAutomation() {
         </form>
       )}
 
+      <GlobalResponseControls />
+
       {/* GLOBAL RESPONSE ANALYTICS */}
 
       <div className="space-y-4">
@@ -949,6 +952,7 @@ export default function GlobalResponseAutomation() {
         </button>
 
         {showAnalytics && <GlobalResponseAnalytics />}
+        
       </div>
 
       {/* MESSAGE TESTER */}
