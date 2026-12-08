@@ -52,6 +52,7 @@ const CATEGORIES = [
   ["pergola", "Pergola / Sunroom"],
   ["sensor", "Smart Sensors"],
   ["video_doorbell", "Video Door Bells"],
+  ["fallback", "Fallback / General Customer Enquiries"],
 ];
 
 const RESPONSE_TYPES = [
@@ -169,7 +170,22 @@ export default function GlobalResponseAutomation() {
         [key]: value,
       };
 
-      if (next.product_category === "general" || next.match_type !== "smart") {
+      if (key === "product_category" && value === "fallback") {
+        next.response_type = "text";
+        next.match_type = "smart";
+        next.media_asset_id = "";
+        next.default_product_response = false;
+        next.handoff = false;
+        next.salesperson_id = null;
+        next.contact_tag = "manual_followup_required";
+        next.priority = 1000;
+      }
+
+      if (
+        next.product_category === "general" ||
+        next.product_category === "fallback" ||
+        next.match_type !== "smart"
+      ) {
         next.default_product_response = false;
       }
 
