@@ -75,6 +75,7 @@ const EMPTY_FORM = {
   media_asset_id: "",
   contact_tag: "",
   priority: 100,
+  default_product_response: false,
   handoff: false,
   salesperson_id: null,
 };
@@ -159,10 +160,18 @@ export default function GlobalResponseAutomation() {
   }, []);
 
   function updateForm(key, value) {
-    setForm((previous) => ({
-      ...previous,
-      [key]: value,
-    }));
+    setForm((previous) => {
+      const next = {
+        ...previous,
+        [key]: value,
+      };
+
+      if (next.product_category === "general" || next.match_type !== "smart") {
+        next.default_product_response = false;
+      }
+
+      return next;
+    });
   }
 
   function openCreate() {
@@ -197,6 +206,7 @@ export default function GlobalResponseAutomation() {
       media_asset_id: rule.media_asset_id ? String(rule.media_asset_id) : "",
       contact_tag: rule.contact_tag || "",
       priority: rule.priority || 100,
+      default_product_response: Boolean(rule.default_product_response),
       handoff: Boolean(rule.handoff),
       salesperson_id: rule.salesperson_id ?? null,
     });
@@ -317,6 +327,12 @@ export default function GlobalResponseAutomation() {
         form.response_type === "text" ? null : Number(form.media_asset_id),
       contact_tag: form.contact_tag.trim() || null,
       priority,
+
+      default_product_response:
+        form.product_category !== "general" &&
+        form.match_type === "smart" &&
+        Boolean(form.default_product_response),
+
       handoff: form.handoff,
       salesperson_id: form.salesperson_id,
     };
@@ -637,6 +653,43 @@ export default function GlobalResponseAutomation() {
                 />
               </Field>
 
+              {form.product_category !== "general" &&
+                form.match_type === "smart" && (
+                  <div className="rounded-xl border border-emerald-300 bg-white p-4">
+                    <label className="flex cursor-pointer items-start gap-3">
+                      <input
+                        type="checkbox"
+                        className="mt-1 h-4 w-4 accent-emerald-700"
+                        checked={Boolean(form.default_product_response)}
+                        onChange={(e) =>
+                          updateForm(
+                            "default_product_response",
+                            e.target.checked,
+                          )
+                        }
+                        disabled={busy || uploading}
+                      />
+
+                      <div>
+                        <p className="text-sm font-semibold text-emerald-800">
+                          Default Product Response
+                        </p>
+
+                        <p className="mt-1 text-xs leading-relaxed text-slate-500">
+                          Automatically send this response when a customer
+                          mentions this product without requesting a specific
+                          catalogue, video or photo.
+                        </p>
+
+                        <p className="mt-2 text-xs font-medium text-emerald-700">
+                          Only one default response is allowed per product
+                          category.
+                        </p>
+                      </div>
+                    </label>
+                  </div>
+                )}
+
               <Field
                 label="Priority"
                 hint="Lower numbers have higher priority."
@@ -837,7 +890,11 @@ export default function GlobalResponseAutomation() {
               Cancel
             </button>
 
-            <button type="submit" className={primaryClass} disabled={busy || uploading}>
+            <button
+              type="submit"
+              className={primaryClass}
+              disabled={busy || uploading}
+            >
               {busy
                 ? "Saving..."
                 : editingId
@@ -874,11 +931,25 @@ export default function GlobalResponseAutomation() {
 
         <div className="mt-3 flex flex-wrap gap-2">
           {[
+            "Catalogue",
             "Send me your catalogue",
-            "Share brochure",
             "Catalogue kavali",
-            "Send pergola photos",
+            "Share brochure",
+            "Pergola",
+            "Sunroom",
+            "Send catalogue for pergola",
+            "Pergola photos",
+            "Pergola video",
+            "Door lock",
+            "Smart lock images",
+            "Sensors",
+            "Smart switches",
+            "Curtain automation",
+            "Gate automation",
+            "Video doorbell",
             "Send product videos",
+            "Pergola price",
+            "Do not send catalogue",
           ].map((message) => (
             <button
               key={message}
@@ -926,7 +997,7 @@ export default function GlobalResponseAutomation() {
             {testResult.matched && (
               <div className="space-y-2 text-sm text-slate-700">
                 <p>
-                  Matched phrase: <strong>{testResult.matched_keyword}</strong>
+                  Matched keyword: <strong>{testResult.matched_keyword}</strong>
                 </p>
 
                 <p>Response type: {typeLabel(testResult.response_type)}</p>
@@ -1054,6 +1125,13 @@ export default function GlobalResponseAutomation() {
                     {" · "}
                     Priority {rule.priority}
                   </p>
+
+                  {rule.default_product_response && (
+                    <div className="mt-3 inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-100 px-3 py-1.5 text-xs font-semibold text-emerald-800">
+                      <CheckCircle size={14} />
+                      Default Product Response
+                    </div>
+                  )}
                 </div>
 
                 <ArrowDown size={18} className="mx-auto text-slate-400" />
