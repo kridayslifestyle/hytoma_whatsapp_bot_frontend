@@ -21,6 +21,8 @@ import {
 
 import { apiRequest } from "./api";
 
+import GlobalResponseAnalytics from "./GlobalResponseAnalytics";
+
 const API = "/admin/global-response-automations";
 
 const inputClass =
@@ -129,6 +131,7 @@ export default function GlobalResponseAutomation() {
   const [showForm, setShowForm] = useState(false);
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState({ ...EMPTY_FORM });
+  const [showAnalytics, setShowAnalytics] = useState(false);
 
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("all");
@@ -904,6 +907,33 @@ export default function GlobalResponseAutomation() {
           </div>
         </form>
       )}
+
+      {/* GLOBAL RESPONSE ANALYTICS */}
+
+      <div className="space-y-4">
+        <button
+          type="button"
+          onClick={() => setShowAnalytics((previous) => !previous)}
+          className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-white px-5 py-4 shadow-sm hover:bg-slate-50"
+        >
+          <div className="text-left">
+            <p className="font-bold text-slate-900">
+              Global Response Analytics
+            </p>
+
+            <p className="mt-1 text-xs text-slate-500">
+              View customer enquiries, product interests and response
+              performance.
+            </p>
+          </div>
+
+          <span className="rounded-lg bg-emerald-50 px-3 py-2 text-sm font-semibold text-emerald-700">
+            {showAnalytics ? "Hide Analytics" : "View Analytics"}
+          </span>
+        </button>
+
+        {showAnalytics && <GlobalResponseAnalytics />}
+      </div>
 
       {/* MESSAGE TESTER */}
 
