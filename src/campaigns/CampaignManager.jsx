@@ -379,8 +379,9 @@ export default function CampaignManager() {
     if (busy) return;
 
     const confirmed = window.confirm(
-      "Permanently delete this unsent draft? " +
-        "This action cannot be undone.",
+      "Delete this campaign from Campaign Manager? " +
+        "Its delivery history and recipient records will be preserved. " +
+        "This action cannot be undone from the dashboard.",
     );
 
     if (!confirmed) return;
@@ -396,7 +397,7 @@ export default function CampaignManager() {
 
       setDetails((prev) => (prev?.campaign.id === id ? null : prev));
 
-      setNotice("Draft deleted successfully.");
+      setNotice("Campaign deleted successfully.");
       setRevision((v) => v + 1);
     } catch (err) {
       setError(err.message);
@@ -844,7 +845,9 @@ export default function CampaignManager() {
                           Duplicate
                         </button>
 
-                        {item.status === "draft" && (
+                        {["draft", "completed", "cancelled", "failed"].includes(
+                          item.status,
+                        ) && (
                           <button
                             className={btn + " text-red-700"}
                             disabled={busy || formOpen}

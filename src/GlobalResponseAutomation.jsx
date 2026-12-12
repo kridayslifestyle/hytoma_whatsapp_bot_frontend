@@ -528,13 +528,12 @@ export default function GlobalResponseAutomation() {
             {loading
               ? "Checking server status..."
               : data.enabled
-                ? "Global Automation Enabled"
+                ? "Global Automation Server Enabled"
                 : "Global Automation Disabled"}
           </p>
 
           <p className="text-xs text-slate-500">
-            Live sending is controlled by the backend. Current implementation is
-            restricted to authorized test numbers.
+            Global responses are available to all eligible customers. Manage automatic responses using the controls below.
           </p>
         </div>
       </div>
